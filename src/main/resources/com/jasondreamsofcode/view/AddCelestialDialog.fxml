@@ -16,40 +16,38 @@
 <DialogPane xmlns="http://javafx.com/javafx/17.0.1" xmlns:fx="http://javafx.com/fxml" fx:controller="com.jasondreamsofcode.viewmodel.AddCelestialBodyDialogController">
   <headerText>Add Celestial Body</headerText>
   <content>
-   <GridPane hgap="10" vgap="10">
-    <!-- Name -->
-    <Label text="Name:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
-    <TextField fx:id="nameField" promptText="Enter name" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+    <GridPane hgap="10" vgap="10">
+      <!-- Name -->
+      <Label text="Name:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+      <TextField fx:id="nameField" promptText="Enter name" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
 
-    <!-- Mass and Gas Giant checkbox on the same row -->
-    <Label text="Mass (kg):" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
-    <TextField fx:id="massField" promptText="Enter mass" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
-    <CheckBox fx:id="gasGiantCheckbox" text="Gas Giant" GridPane.rowIndex="1" GridPane.columnIndex="3"/>
+      <!-- Mass and Gas Giant checkbox on the same row -->
+      <Label text="Mass (kg):" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+      <TextField fx:id="massField" promptText="Enter mass" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+      <CheckBox fx:id="gasGiantCheckbox" text="Gas Giant" GridPane.rowIndex="1" GridPane.columnIndex="3"/>
 
-    <!-- Distance from Sun -->
-    <Label text="Distance from Sun (m):" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
-    <TextField fx:id="distanceField" promptText="Enter distance" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+      <!-- Position relative to the Sun -->
+      <Label text="Position relative to Sun (meters)" GridPane.rowIndex="2" GridPane.columnIndex="0" GridPane.columnSpan="6"/>
+      <GridPane hgap="10" vgap="10" GridPane.rowIndex="3" GridPane.columnIndex="0" GridPane.columnSpan="6">
+        <Label text="X:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+        <TextField fx:id="positionFieldX" promptText="Enter X" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+        <Label text="Y:" GridPane.rowIndex="0" GridPane.columnIndex="2"/>
+        <TextField fx:id="positionFieldY" promptText="Enter Y" GridPane.rowIndex="0" GridPane.columnIndex="3"/>
+        <Label text="Z:" GridPane.rowIndex="0" GridPane.columnIndex="4"/>
+        <TextField fx:id="positionFieldZ" promptText="Enter Z" GridPane.rowIndex="0" GridPane.columnIndex="5"/>
+      </GridPane>
 
-    <!-- Angle relative to Sun with X and Y inputs on the same row -->
-    <Label text="Angle relative to Sun (°):" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
-    <TextField fx:id="angleField" promptText="Enter angle" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
-    <Label text="X:" GridPane.rowIndex="3" GridPane.columnIndex="2"/>
-    <TextField fx:id="angleXField" promptText="Enter X" GridPane.rowIndex="3" GridPane.columnIndex="3"/>
-    <Label text="Y:" GridPane.rowIndex="3" GridPane.columnIndex="4"/>
-    <TextField fx:id="angleYField" promptText="Enter Y" GridPane.rowIndex="3" GridPane.columnIndex="5"/>
-
-    <!-- Velocity -->
-    <Label text="Velocity (m/s):" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
-    <TextField fx:id="velocityField" promptText="Enter velocity" GridPane.rowIndex="4" GridPane.columnIndex="1"/>
-
-    <!-- Velocity Angle with X and Y inputs on the same row -->
-    <Label text="Velocity Angle (°):" GridPane.rowIndex="5" GridPane.columnIndex="0"/>
-    <TextField fx:id="velocityAngleField" promptText="Enter velocity angle" GridPane.rowIndex="5" GridPane.columnIndex="1"/>
-    <Label text="X:" GridPane.rowIndex="5" GridPane.columnIndex="2"/>
-    <TextField fx:id="velocityAngleXField" promptText="Enter X" GridPane.rowIndex="5" GridPane.columnIndex="3"/>
-    <Label text="Y:" GridPane.rowIndex="5" GridPane.columnIndex="4"/>
-    <TextField fx:id="velocityAngleYField" promptText="Enter Y" GridPane.rowIndex="5" GridPane.columnIndex="5"/>
-  </GridPane>
+      <!-- Velocity -->
+      <Label text="Velocity (m/s):" GridPane.rowIndex="4" GridPane.columnIndex="0" GridPane.columnSpan="6"/>
+      <GridPane hgap="10" vgap="10" GridPane.rowIndex="5" GridPane.columnIndex="0" GridPane.columnSpan="6">
+        <Label text="X:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+        <TextField fx:id="velocityFieldX" promptText="Enter X" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+        <Label text="Y:" GridPane.rowIndex="0" GridPane.columnIndex="2"/>
+        <TextField fx:id="velocityFieldY" promptText="Enter Y" GridPane.rowIndex="0" GridPane.columnIndex="3"/>
+        <Label text="Z:" GridPane.rowIndex="0" GridPane.columnIndex="4"/>
+        <TextField fx:id="velocityFieldZ" promptText="Enter Z" GridPane.rowIndex="0" GridPane.columnIndex="5"/>
+      </GridPane>
+    </GridPane>
   </content>
   <buttonTypes>
       <ButtonType fx:constant="OK"/>

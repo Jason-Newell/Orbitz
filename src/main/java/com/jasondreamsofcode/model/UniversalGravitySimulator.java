@@ -87,7 +87,12 @@ public class UniversalGravitySimulator {
     };
   }
 
-  public void addBody(String name, double m, double r, double v, double a, double va) {
+  /* 
+    currently not in use.  was original addBody method but switched to using vectors fully instead of
+    using polar coordinats and converting them to vectors.  keeping incase I add polar coords as
+    an option later.
+  */
+  public void addBodyPolar(String name, double m, double r, double v, double a, double va) {
     Vector3D angleVector = Vector3D.fromPolar(r, Math.toRadians(a));      // get vector based on distance and angle from the Sun
     Vector3D velocityVector = Vector3D.fromPolar(v, Math.toRadians(va));  // get vector based on velocity and angle of direction 
 
@@ -103,7 +108,14 @@ public class UniversalGravitySimulator {
     */
 
     this.bodies.add(newBody);
+  }
 
+  public void addBodyCartesian(String name, double m, double x, double y, double z, double vx, double vy, double vz) {
+    Vector3D positionVector = new Vector3D(x, y, z);
+    Vector3D velocityVector = new Vector3D(vx, vy, vz);
+    CelestialBody newBody = new CelestialBody(name, m, positionVector, velocityVector);
+
+    this.bodies.add(newBody);
   }
 
   public void removeBody(CelestialBody body) {

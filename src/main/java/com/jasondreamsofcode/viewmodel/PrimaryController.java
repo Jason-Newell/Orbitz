@@ -18,18 +18,21 @@ import javafx.scene.text.Text;
 
 public class PrimaryController {
   @FXML private Pane simulatorPane;
-  @FXML private TextField nameInput, massInput, distanceInput, angleInput, velocityInput, velocityAngleInput;
+  @FXML private TextField nameInput, massInput, 
+                          positionInputX, positionInputY, positionInputZ,
+                          velocityInputX, velocityInputY, velocityInputZ;
   @FXML private Text statusMsgText, currentDistanceText, currentPositionText, currentVelocityText,
                      currentVelocityAngleText, currentForceText, currentScreenPositionText;
   @FXML private Button addCelestialBtn, startSimBtn, stopSimBtn;
 
   private UniversalGravitySimulator simulator;
   private double simulatorPaneCenterX, simulatorPaneCenterY;
-  private double metersPerPixel = 500_000_000; // 500 million meters per pixel (5e+8)
+  private final double metersPerPixel = 500_000_000; // 500 million meters per pixel (5e+8)
 
 
+  /* depreciated in favor of full vector usage.  keeping incase I add polar option later 
   @FXML
-  private void addCelestialBody() {
+  private void addCelestialBodyPolar() {
     String name = nameInput.getText();
     double mBody = Double.parseDouble(massInput.getText());
     double initR = Double.parseDouble(distanceInput.getText());
@@ -39,8 +42,24 @@ public class PrimaryController {
  
 
     //addCelestialBtn.setDisable(true);
-    simulator.addBody(name, mBody, initR, initV, initTheta, initVA);
+    simulator.addBodyPolar(name, mBody, initR, initV, initTheta, initVA);
     statusMsgText.setText("Text body added!");
+  }
+  */
+
+  @FXML
+  private void addCelestialBody() {
+    String name = nameInput.getText();
+    double mBody = Double.parseDouble(massInput.getText());
+    double px = Double.parseDouble(positionInputX.getText());
+    double py = Double.parseDouble(positionInputY.getText());
+    double pz = Double.parseDouble(positionInputZ.getText());
+    double vx = Double.parseDouble(velocityInputX.getText());
+    double vy = Double.parseDouble(velocityInputY.getText());
+    double vz = Double.parseDouble(velocityInputZ.getText());
+  
+    simulator.addBodyCartesian(name, mBody, px, py, pz, vx, vy, vz);
+    statusMsgText.setText("Celestial body added! (" + name + ")");
   }
 
   @FXML

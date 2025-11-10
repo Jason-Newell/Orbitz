@@ -90,13 +90,15 @@ public class CelestialTableController {
         Optional<Map<String, Object>> result = addBodyDialog.showAndWait();
 
         result.ifPresent(values -> {
-          App.getSimulator().addBody(
+          App.getSimulator().addBodyCartesian(
             (String) values.get("name"),
             (double) values.get("mass"),
-            (double) values.get("distance"),
-            (double) values.get("velocity"),
-            (double) values.get("angle"),
-            (double) values.get("velocityAngle")
+            (double) values.get("positionX"),
+            (double) values.get("positionY"),
+            (double) values.get("positionZ"),
+            (double) values.get("velocityX"),
+            (double) values.get("velocityY"),
+            (double) values.get("velocityZ")
           );
         });
     }
