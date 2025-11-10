@@ -60,8 +60,8 @@ public class PrimaryController {
   private void drawBody(CelestialBody body) {
     Circle bodyGraphic = body.graphic;
     double radius = bodyGraphic.getRadius();
-    double posX = metersToPixel(body.positionVector.getX()); // convert position to pixel within pane coordinates
-    double posY = metersToPixel(body.positionVector.getY());
+    double posX = metersToPixel(body.physicsState.getPosition().getX()); // convert position to pixel within pane coordinates
+    double posY = metersToPixel(body.physicsState.getPosition().getY());
     double screenX = simulatorPaneCenterX + posX;  // offset position based on center of pane
     double screenY = simulatorPaneCenterY - posY;
     Rectangle bounds = new Rectangle(

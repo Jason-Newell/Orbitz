@@ -40,8 +40,8 @@ public class UniversalGravitySimulator {
     this.referenceBody = new CelestialBody(  // TODO: allow custom reference body to be add during init
       "The Sun", 
       SOLAR_MASS, 
-      new Vector2D(0.0, 0.0),
-      new Vector2D(0.0, 0.0)
+      new Vector3D(0.0, 0.0, 0.0),
+      new Vector3D(0.0, 0.0, 0.0)
     );
     this.bodies.add(this.referenceBody);
     
@@ -49,8 +49,8 @@ public class UniversalGravitySimulator {
     CelestialBody earth = new CelestialBody(
       "Earth", 
       5.972e+24, 
-      new Vector2D(1.115650771154707E+11, 9.611227975130765E+10),
-      new Vector2D(-1.991533120721046E+04, 2.246478815407695E+04 )
+      new Vector3D(1.115650771154707E+11, 9.611227975130765E+10, 0.0),
+      new Vector3D(-1.991533120721046E+04, 2.246478815407695E+04, 0.0 )
     );
 
     System.out.println(earth);
@@ -88,8 +88,8 @@ public class UniversalGravitySimulator {
   }
 
   public void addBody(String name, double m, double r, double v, double a, double va) {
-    Vector2D angleVector = Vector2D.fromPolar(r, Math.toRadians(a));      // get vector based on distance and angle from the Sun
-    Vector2D velocityVector = Vector2D.fromPolar(v, Math.toRadians(va));  // get vector based on velocity and angle of direction 
+    Vector3D angleVector = Vector3D.fromPolar(r, Math.toRadians(a));      // get vector based on distance and angle from the Sun
+    Vector3D velocityVector = Vector3D.fromPolar(v, Math.toRadians(va));  // get vector based on velocity and angle of direction 
 
     System.out.println("Angle given: " + a + ", Vector calculated: " + angleVector);
     System.out.println("Velocity given: " + v + ", Velocity Angle given: " + va + ", Vector calculated: " + velocityVector);
@@ -134,8 +134,8 @@ public class UniversalGravitySimulator {
   private void computeForces() {
     // reset all accelerations back to 0
     for (CelestialBody body : this.bodies) {
-      body.acceleration.setX(0);
-      body.acceleration.setY(0);
+      body.physicsState.getAcceleration().setX(0);
+      body.physicsState.getAcceleration().setY(0);
     }
 
     // now calculate forces between bodies
@@ -146,26 +146,43 @@ public class UniversalGravitySimulator {
         CelestialBody body2 = this.bodies.get(j);
 
         // calculate distance from each other based on x,y position
-        Vector2D deltaR = body2.positionVector.subtract(body1.positionVector);  
+        Vector3D deltaR = body2.physicsState.getPosition().subtract(body1.physicsState.getPosition());  
         double r = deltaR.magnitude(); 
 
         // calculate gravitational force between the two bodies
         double gfm = (GRAVITATIONAL_CONSTANT * body1.getMass() * body2.getMass()) / (r * r);
-        Vector2D gf = deltaR.normalize().multiply(gfm);
+        Vector3D gf = deltaR.normalize().multiply(gfm);
 
         // update accelerations based on computer force, but don't update the sun's  (a = F/M) 
-        if (body1 != this.referenceBody) body1.acceleration = body1.acceleration.add(gf.divide(body1.getMass()));
-        if (body2 != this.referenceBody) body2.acceleration = body2.acceleration.subtract(gf.divide(body2.getMass()));
+        PhysicsState b1ps = body1.physicsState;
+        PhysicsState b2ps = body2.physicsState;
+        Vector3D b1AccelVector = b1ps.getAcceleration();
+        Vector3D b2AccelVector = b2ps.getAcceleration();
+
+        
+        if (body1 != this.referenceBody) b1ps.setAcceleration(
+          b1AccelVector.add(
+            gf.divide(body1.getMass())
+          )
+        );
+
+        if (body2 != this.referenceBody) b2ps.setAcceleration(
+          b2AccelVector.add(
+            gf.divide(body2.getMass())
+          )
+        );
       }
     }
   }
 
-  public Vector2D computeForce(double mass1, Vector2D positionVector1, double mass2, Vector2D positionVector2) {
+  public Vector3D computeForce(double mass1, Vector3D positionVector1, double mass2, Vector3D positionVector2) {
     double G = UniversalGravitySimulator.GRAVITATIONAL_CONSTANT;
 
     // calculate distance from each other based on x,y position
-    Vector2D deltaR = positionVector2.subtract(positionVector1);  
+    Vector3D deltaR = positionVector2.subtract(positionVector1);  
     double r = deltaR.magnitude(); 
+
+    if (r == 0) return new Vector3D(0.0, 0.0, 0.0);  // avoid divizion by zero
 
     // calculate gravitational force between the two bodies
     double gfm = (G * mass1 * mass2) / (r * r);
@@ -173,14 +190,14 @@ public class UniversalGravitySimulator {
     return deltaR.normalize().multiply(gfm);
   }
   
-  private Vector2D computeAcceleration(CelestialBody body, Vector2D position) {
-    Vector2D a = new Vector2D(0, 0);
+  private Vector3D computeAcceleration(CelestialBody body, Vector3D position) {
+    Vector3D a = new Vector3D(0, 0, 0);
 
     // calculate forces between all the bodies
     for (CelestialBody otherBody : bodies) {
       if (otherBody == body) continue;
 
-      Vector2D gf = computeForce(body.getMass(), position, otherBody.getMass(), otherBody.positionVector); // get force as 2D Vector
+      Vector3D gf = computeForce(body.getMass(), position, otherBody.getMass(), otherBody.physicsState.getPosition()); // get force as 3D Vector
       a = a.add(gf.divide(body.getMass())); // update acceleration based on computed force (a = F/M) 
     }
 
@@ -202,9 +219,9 @@ public class UniversalGravitySimulator {
       //System.out.println(body.getName() + " - " + counter);
       // using RK4 integration mehod: change in position = 1/6(k1 + 2k2 + 2k3 + k4)
       // before we start the k-orders, get the initial position/velocity to build upon
-      Vector2D initPosition = body.positionVector;
-      Vector2D initVelocity = body.velocityVector;
-      Vector2D tempPosition, tempVelocity,
+      Vector3D initPosition = body.physicsState.getPosition();
+      Vector3D initVelocity = body.physicsState.getVelocity();
+      Vector3D tempPosition, tempVelocity,
                 k1v, k1p, k2v, k2p, k3v, k3p, k4v, k4p;
       double kScaler = 0.5;
 
@@ -231,18 +248,22 @@ public class UniversalGravitySimulator {
       k4p = tempVelocity.multiply(deltaT);
       
       // update position and velocity: delta = 1/6(k1 + 2k2 + 2k3 + k4)
-      body.positionVector = body.positionVector.add(
+      Vector3D newPos = body.physicsState.getPosition().add(
         k1p.add(k2p.multiply(2))
         .add(k3p.multiply(2))
         .add(k4p)
         .multiply(1.0 / 6.0)
       );
-      body.velocityVector = body.velocityVector.add(
+
+      Vector3D newVel = body.physicsState.getVelocity().add(
         k1v.add(k2v.multiply(2))
         .add(k3v.multiply(2))
         .add(k4v)
         .multiply(1.0 / 6.0)
       );
+
+      body.physicsState.setPosition(newPos);
+      body.physicsState.setVelocity(newVel);
 
       // run after body calculation listeners
       for (AfterBodyCalculationListener listener : calculationListeners) {
