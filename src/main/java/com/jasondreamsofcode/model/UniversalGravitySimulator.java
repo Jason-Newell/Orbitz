@@ -16,7 +16,7 @@ public class UniversalGravitySimulator {
   public interface AfterBodyCalculationListener { void afterBodyCalculation(CelestialBody body); } // executed after each body calculation during the simulation
   public interface AfterRemoveBodyListener { void afterRemoveBody(CelestialBody body); } // executed after a body is removed from the simulation
 
-  private static final double DEFAULT_TIME_SCALE_FACTOR = 5;
+  private static final double DEFAULT_TIME_SCALE_FACTOR = 500000; // how much faster than real time the simulation runs by
   //private static final double DEFAULT_DELTA_TIME = 0.1;
   private final List<AfterStepListener> stepListeners = new ArrayList<>();
   private final List<AfterBodyCalculationListener> calculationListeners = new ArrayList<>();
@@ -27,7 +27,7 @@ public class UniversalGravitySimulator {
   public final ObservableList<CelestialBody> bodies = FXCollections.observableArrayList();  // the list of celestial bodies to include in the simulation
   
   //private final List<CelestialBody> bodiesQue = new ArrayList<>();  // a que to hold newly added bodies until it's (thread) safe to do so 
-  private final CelestialBody referenceBody;  // the sun
+  private CelestialBody referenceBody;  // the sun
   //private final double deltaT; // time interval between steps (in seconds)
   
   //private double scaledDeltaT;
@@ -36,10 +36,12 @@ public class UniversalGravitySimulator {
   private double timeScaleFactor; // how fast to speed the simulation up by
   private int counter = 0;
   private long lastStepTime;  //  the last time a simulation step was ran. used to calculate deltaT
+  private double totalSimulatedSeconds = 0.0;
  
   public UniversalGravitySimulator(double timeScaleFactor) {
     //this.deltaT = deltaTime;
     this.timeScaleFactor = timeScaleFactor;
+    /*
     this.referenceBody = new CelestialBody(  // TODO: allow custom reference body to be add during init
       "The Sun", 
       SOLAR_MASS, 
@@ -47,7 +49,8 @@ public class UniversalGravitySimulator {
       new Vector3D(0.0, 0.0, 0.0)
     );
     this.bodies.add(this.referenceBody);
-    
+    */
+    this.referenceBody = null;
     // adding earth temporarily for testing
     CelestialBody earth = new CelestialBody(
       "Earth", 
@@ -84,6 +87,7 @@ public class UniversalGravitySimulator {
 
   private void populateDefaultBodies() {
     String[] innerPlanets = { 
+      "10", // Sun
       "199", // Mercury
       "299", // Venus
       "399", // Earth
@@ -122,7 +126,7 @@ public class UniversalGravitySimulator {
 
         JSONObject bodyPhysics = bodySOEs.getJSONObject(firstSOEKey);
         String name = bodyInfo.getString("Target body name").trim();
-        Double gm = bodyProperties.has("GM, km^3/s^2") ? bodyProperties.getDouble("GM, km^3/s^2") * 10e9 : bodyProperties.getDouble("GM (km^3/s^2)") * 10e9;
+        Double gm = bodyProperties.has("GM, km^3/s^2") ? bodyProperties.getDouble("GM, km^3/s^2") * 1e9 : bodyProperties.getDouble("GM (km^3/s^2)") * 1e9;
         Double mass = gm / UniversalGravitySimulator.GRAVITATIONAL_CONSTANT;
 
         // create body and add to Celestial Bodies table
@@ -152,10 +156,12 @@ public class UniversalGravitySimulator {
         // calculate deltaT based on user provided time scale factor and the time difference 
         // between now and last time the step happened
         if (lastStepTime > 0) {
-          //double deltaT = timeScaleFactor * ((now - lastStepTime) / 1_000_000_000.0);
-          double deltaT = timeScaleFactor * 3600; // one step = 1 hr times scale factor
-          //System.out.println((now - lastStepTime) / 1_000_000_000.0);
+          double deltaSeconds = (now - lastStepTime) / 1_000_000_000.0;
+          double deltaT = timeScaleFactor * deltaSeconds; // real time scaled by time scale factor
+          double maxDelta = 3600 * 8760; // cap deltaT to 1 year max to avoid large jumps
+          if (deltaT > maxDelta) deltaT = maxDelta;
           step(deltaT); // perform calculations
+          //System.out.println("stepped with deltaT: " + deltaT + " seconds");
         }
     
         lastStepTime = now;
@@ -196,6 +202,7 @@ public class UniversalGravitySimulator {
     Vector3D velocityVector = new Vector3D(vx, vy, vz);
     CelestialBody newBody = new CelestialBody(name, m, positionVector, velocityVector);
 
+    if (name.contains("Sun")) this.referenceBody = newBody; // set reference body if this is the sun
     newBody.setGraphicColor(Color.color(Math.random(), Math.random(), Math.random())); // set random color for graphic representation
     System.out.println(newBody);
 
@@ -215,6 +222,7 @@ public class UniversalGravitySimulator {
     if (this.simulationRunning) return;
 
     this.simulationRunning = true;
+    this.lastStepTime = 0;
     this.simulationTimer.start();
    
   }
@@ -301,7 +309,8 @@ public class UniversalGravitySimulator {
   }
 
   private void step(double deltaT) {
-  
+    totalSimulatedSeconds += deltaT;
+
     // add any newly added bodies from the que into the bodies list
     /* depreciated.  now using animationTimer which runs on the application thread (no need to ensure thread safe-ness)
     synchronized (bodiesQue) {
@@ -311,7 +320,7 @@ public class UniversalGravitySimulator {
 
     // loop through each body and calculate new position based on all the other bodies
     for (CelestialBody body : bodies) {
-      if (body == referenceBody) continue; // the reference body is stationary, so don't compute. 
+      //if (body == referenceBody) continue; // the reference body is stationary, so don't compute. 
       //System.out.println(body.getName() + " - " + counter);
       // using RK4 integration mehod: change in position = 1/6(k1 + 2k2 + 2k3 + k4)
       // before we start the k-orders, get the initial position/velocity to build upon
@@ -402,5 +411,14 @@ public class UniversalGravitySimulator {
   public void setTimeScaleFactor(double timeScaleFactor) {
     if (timeScaleFactor <= 0) return; // ignore invalid values
     this.timeScaleFactor = timeScaleFactor;
+  }
+
+  public double getTotalSimulatedSeconds() {
+    return this.totalSimulatedSeconds;
+  }
+
+  public void resetElapsedTime() {
+    this.totalSimulatedSeconds = 0.0;
+    this.lastStepTime = 0;
   }
 }

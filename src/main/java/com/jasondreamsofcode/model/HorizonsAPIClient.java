@@ -92,7 +92,7 @@ public class HorizonsAPIClient {
             inGeophysicalProperties = true;
             continue;
         }
-        else if (line.startsWith("PHYSICAL DATA")) {
+        else if (line.startsWith("PHYSICAL DATA") || line.startsWith("PHYSICAL PROPERTIES")) {
           System.out.println("Found PHYSICAL DATA");
             inGeophysicalProperties = false;
             inPhysicalData = true;

@@ -19,9 +19,9 @@
         <Button fx:id="startSimBtn" text="Start Simulation" onAction="#startSimulation" />
         <Button fx:id="stopSimBtn" text="Stop Simulation" onAction="#stopSimulation" />
       </HBox>
-  <!-- simulation speed slider extracted into separate view -->
-  <fx:include source="SimulationSpeed.fxml" />
-     
+      <!-- simulation speed slider extracted into separate view -->
+      <fx:include source="SimulationSpeed.fxml" />
+      <Text fx:id="elapsedTimeText" text="Elapsed: 0y 0m 0w 0d 0h" />
       <Text fx:id="statusMsgText" text="" />
     </VBox>
    </children>

@@ -1,15 +1,24 @@
 package com.jasondreamsofcode.viewmodel;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
+
 import com.jasondreamsofcode.App;
 import com.jasondreamsofcode.model.CelestialBody;
 import com.jasondreamsofcode.model.UniversalGravitySimulator;
+import com.jasondreamsofcode.model.Vector3D;
 
 import javafx.fxml.FXML;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.Paint;
 import javafx.scene.paint.RadialGradient;
 import javafx.scene.paint.Stop;
 import javafx.scene.shape.Circle;
@@ -18,16 +27,33 @@ import javafx.scene.text.Text;
 
 public class PrimaryController {
   @FXML private Pane simulatorPane;
-  @FXML private TextField nameInput, massInput, 
+  @FXML private TextField nameInput, massInput,
                           positionInputX, positionInputY, positionInputZ,
                           velocityInputX, velocityInputY, velocityInputZ;
   @FXML private Text statusMsgText, currentDistanceText, currentPositionText, currentVelocityText,
                      currentVelocityAngleText, currentForceText, currentScreenPositionText;
   @FXML private Button addCelestialBtn, startSimBtn, stopSimBtn;
+  @FXML private Text elapsedTimeText;
 
   private UniversalGravitySimulator simulator;
   private double simulatorPaneCenterX, simulatorPaneCenterY;
-  private final double metersPerPixel = 500_000_000; // 500 million meters per pixel (5e+8)
+
+  // Camera (world -> screen)
+  private double metersPerPixel = 500_000_000.0; // zoom
+  private final double initialMetersPerPixel = metersPerPixel;
+  private double offsetX = 0.0, offsetY = 0.0;   // pan (pixels)
+
+  private Canvas trailCanvas;
+  private GraphicsContext trailGc;
+  private final Map<CelestialBody, Deque<Vector3D>> trails = new HashMap<>();
+  private static final int MAX_TRAIL_POINTS = 10000;
+
+  private Circle sunCircle; // track the Sun node
+
+  private static final long HOURS_PER_DAY = 24;
+  private static final long HOURS_PER_WEEK = HOURS_PER_DAY * 7;
+  private static final long HOURS_PER_MONTH = HOURS_PER_DAY * 30;
+  private static final long HOURS_PER_YEAR = HOURS_PER_DAY * 365;
 
 
   /* depreciated in favor of full vector usage.  keeping incase I add polar option later 
@@ -57,57 +83,60 @@ public class PrimaryController {
     double vx = Double.parseDouble(velocityInputX.getText());
     double vy = Double.parseDouble(velocityInputY.getText());
     double vz = Double.parseDouble(velocityInputZ.getText());
-  
+
     simulator.addBodyCartesian(name, mBody, px, py, pz, vx, vy, vz);
     statusMsgText.setText("Celestial body added! (" + name + ")");
   }
 
   @FXML
   public void updateBodyProperties(CelestialBody body, CelestialBody theSun) {
-    //if (!body.getName().equals("test")) return;
-    /*
-    System.out.println("updating - " + simulator.counter);
-    currentDistanceText.setText(String.format("%e", body.position.magnitude()) + " meters");
-    currentVelocityText.setText(String.format("%e", body.velocity.magnitude()) + " m/s");
-    currentForceText.setText(body.computeForce(theSun).asCoordinates());
-    currentPositionText.setText(body.position.asCoordinates());
-
-    drawBody(body);
-    */
+    // hook for on-screen stats if needed
   }
 
+  // Draw body + append trail on the single canvas
   private void drawBody(CelestialBody body) {
     Circle bodyGraphic = body.graphic;
+
+    double screenX = worldToScreenX(body.physicsState.getPosition().getX());
+    double screenY = worldToScreenY(body.physicsState.getPosition().getY());
+
     double radius = bodyGraphic.getRadius();
-    double posX = metersToPixel(body.physicsState.getPosition().getX()); // convert position to pixel within pane coordinates
-    double posY = metersToPixel(body.physicsState.getPosition().getY());
-    double screenX = simulatorPaneCenterX + posX;  // offset position based on center of pane
-    double screenY = simulatorPaneCenterY - posY;
     Rectangle bounds = new Rectangle(
       simulatorPane.getWidth() + (2 * radius),
       simulatorPane.getHeight() + (2 * radius)
     );
-    boolean withinBounds = bounds.contains(screenX, screenY);
+    boolean withinBounds = true; //bounds.contains(screenX, screenY);
 
-    // check body graphic is already on the simulation viewer, if not add it before changing it's position (if it's in bounds of the canvas)
     if (!simulatorPane.getChildren().contains(bodyGraphic) && withinBounds) simulatorPane.getChildren().add(bodyGraphic);
-    // if it's not withing bound of the canvas and it's already been added to the viewer, then remove it
     if (simulatorPane.getChildren().contains(bodyGraphic) && !withinBounds) simulatorPane.getChildren().remove(bodyGraphic);
 
-    // creates a path line behind the body as it moves around the canvas
+    // trail: draw last segment only (fast path)
     if (withinBounds) {
-      Circle dot = new Circle(screenX, screenY, 0.5, Color.GRAY);
-      simulatorPane.getChildren().add(dot);
-      dot.toBack();
-      System.out.println("Drawing: " + body.getName());
-    } else {
-      System.out.println("Not Drawing: " + body.getName());
+      Vector3D worldPos = body.physicsState.getPosition();
+      Deque<Vector3D> dq = trails.computeIfAbsent(body, k -> new ArrayDeque<>());
+      Vector3D prev = dq.peekLast();
+      if (prev != null) {
+        double x1 = worldToScreenX(prev.getX());
+        double y1 = worldToScreenY(prev.getY());
+        Paint fill = bodyGraphic.getFill();
+
+        if (fill instanceof Color) {
+          Color c = (Color) fill;
+          trailGc.setStroke(Color.color(c.getRed(), c.getGreen(), c.getBlue(), 0.5));
+        } else {
+          trailGc.setStroke(Color.gray(0.7, 0.8));
+        }
+
+        trailGc.setLineWidth(1.0);
+        trailGc.strokeLine(x1, y1, screenX, screenY);
+      }
+      dq.addLast(new Vector3D(worldPos.getX(), worldPos.getY(), worldPos.getZ()));
+      if (dq.size() > MAX_TRAIL_POINTS) dq.removeFirst();
     }
-    
-    // set position either way for consistency
+
     bodyGraphic.setCenterX(screenX);
     bodyGraphic.setCenterY(screenY);
-    //System.out.println(screenX + " " + screenY);
+    updateElapsedTimeDisplay();
   }
 
   @FXML
@@ -118,7 +147,9 @@ public class PrimaryController {
   }
 
   @FXML
-  public void startSimulation() { 
+  public void startSimulation() {
+    simulator.resetElapsedTime();
+    updateElapsedTimeDisplay();
     simulator.start();
     startSimBtn.setDisable(true);
     stopSimBtn.setDisable(false);
@@ -127,64 +158,179 @@ public class PrimaryController {
   private void initSimulator() {
     simulator = App.getSimulator();
 
-    // add actions to perform after each body calculation performed while the simulation is running
-    simulator.addBodyCalculationListener((CelestialBody body) -> {
-        drawBody(body);
-    });
+    // draw/update after each body calculation step
+    simulator.addBodyCalculationListener((CelestialBody body) -> drawBody(body));
 
-    // add actions to perform after a body is removed from the simulation
+    // cleanup when body is removed
     simulator.addRemoveBodyListener((CelestialBody body) -> {
-        simulatorPane.getChildren().remove(body.graphic);
+      simulatorPane.getChildren().remove(body.graphic);
+      trails.remove(body);
+      requestRedrawAll();
     });
 
+    initCanvas(); // must come before adding the Sun so trails are behind
     initSun();
+    initCameraControls();
+    updateElapsedTimeDisplay();
+  }
+
+  private void initCanvas() {
+    trailCanvas = new Canvas(Math.max(1, simulatorPane.getWidth()), Math.max(1, simulatorPane.getHeight()));
+    trailGc = trailCanvas.getGraphicsContext2D();
+    trailGc.setLineWidth(1.0);
+    trailGc.setStroke(Color.gray(0.7, 0.8));
+
+    // Put canvas at the back so bodies/Sun render above
+    simulatorPane.getChildren().add(0, trailCanvas);
+
+    // Resize canvas with pane
+    trailCanvas.widthProperty().bind(simulatorPane.widthProperty());
+    trailCanvas.heightProperty().bind(simulatorPane.heightProperty());
+
+    // Redraw trails on size changes
+    simulatorPane.widthProperty().addListener((obs, ov, nv) -> requestRedrawAll());
+    simulatorPane.heightProperty().addListener((obs, ov, nv) -> requestRedrawAll());
   }
 
   private void initSun() {
-    Circle theSun = new Circle(25);
+    sunCircle = new Circle(25);
     RadialGradient sunFill = new RadialGradient(
-      0,                         
-      0,                       
-      0.5,                       
-      0.5,                   
-      1.0,                     
-      true,                    
-      CycleMethod.NO_CYCLE,   
+      0, 0, 0.5, 0.5, 1.0, true, CycleMethod.NO_CYCLE,
       new Stop(0.0, Color.rgb(255, 192, 7)),
       new Stop(0.25, Color.rgb(232, 179, 2)),
       new Stop(0.55, Color.rgb(238, 237, 130)),
       new Stop(0.90, Color.rgb(238, 237, 130, 0.10))
     );
+    sunCircle.setFill(sunFill);
+    simulatorPane.getChildren().add(sunCircle);
 
-    theSun.setFill(sunFill);
-    simulatorPane.getChildren().add(theSun);
-    
-    // since the application window's layout is not complete yet, add listeners to the width and height properties
-    // of pane to update the Sun's location based on those properties
+    // Update pane center on resize, then reposition Sun
     simulatorPane.widthProperty().addListener((observable, oldValue, newValue) -> {
-      double x = newValue.doubleValue()/2.0;
-
-      theSun.setCenterX(x);
-      simulatorPaneCenterX = x;
+      simulatorPaneCenterX = newValue.doubleValue() / 2.0;
+      updateSunPositionAndScale();
     });
     simulatorPane.heightProperty().addListener((observable, oldValue, newValue) -> {
-      double y = newValue.doubleValue()/2.0;
-      
-      theSun.setCenterY(y);
-      simulatorPaneCenterY = y;
+      simulatorPaneCenterY = newValue.doubleValue() / 2.0;
+      updateSunPositionAndScale();
     });
 
+    updateSunPositionAndScale();
   }
 
-  private double metersToPixel(double meters) {
-    return meters / metersPerPixel;
+  // Reposition (world origin) + optional scale with zoom
+  private void updateSunPositionAndScale() {
+    if (sunCircle == null) return;
+    sunCircle.setCenterX(worldToScreenX(0));
+    sunCircle.setCenterY(worldToScreenY(0));
+
+    // Optional: keep apparent size roughly stable as you zoom
+    double zoomRatio = metersPerPixel / initialMetersPerPixel;
+    double scaledRadius = 25 / Math.pow(zoomRatio, 0.25); // gentle scaling
+    double clamped = Math.max(6, Math.min(50, scaledRadius));
+    sunCircle.setRadius(clamped);
+  }
+
+  // Zoom (wheel) and Pan (drag)
+  private void initCameraControls() {
+    simulatorPane.setOnScroll(e -> {
+      double factor = (e.getDeltaY() > 0) ? 1/1.2 : 1.2;
+      zoomAt(e.getX(), e.getY(), factor);
+      updateSunPositionAndScale();
+      requestRedrawAll();
+    });
+
+    final double[] last = new double[2];
+    simulatorPane.setOnMousePressed(e -> { last[0] = e.getX(); last[1] = e.getY(); });
+    simulatorPane.setOnMouseDragged(e -> {
+      offsetX += (e.getX() - last[0]);
+      offsetY += (e.getY() - last[1]);
+      last[0] = e.getX(); last[1] = e.getY();
+      updateSunPositionAndScale();
+      requestRedrawAll();
+    });
+  }
+
+  // Keep the world point under cursor anchored while zooming
+  private void zoomAt(double px, double py, double factor) {
+    double wx = screenToWorldX(px);
+    double wy = screenToWorldY(py);
+    metersPerPixel *= factor;
+    offsetX = px - simulatorPaneCenterX - (wx / metersPerPixel);
+    offsetY = py - simulatorPaneCenterY + (wy / metersPerPixel);
+  }
+
+  // Redraw all trails and reposition bodies (used after zoom/pan/resize)
+  private void requestRedrawAll() {
+    if (trailCanvas == null) return;
+    trailGc.clearRect(0, 0, trailCanvas.getWidth(), trailCanvas.getHeight());
+
+    for (Map.Entry<CelestialBody, Deque<Vector3D>> entry : trails.entrySet()) {
+      Deque<Vector3D> dq = entry.getValue();
+      if (dq.size() < 2) continue;
+      Vector3D prev = null;
+
+      Paint fill = entry.getKey().graphic.getFill();
+      if (fill instanceof Color) {
+        Color c = (Color) fill;
+        trailGc.setStroke(Color.color(c.getRed(), c.getGreen(), c.getBlue(), 0.5));
+      } else {
+        trailGc.setStroke(Color.gray(0.7, 0.8));
+      }
+      trailGc.setLineWidth(1.0);
+      for (Vector3D p : dq) {
+        if (prev != null) {
+          double x1 = worldToScreenX(prev.getX());
+          double y1 = worldToScreenY(prev.getY());
+          double x2 = worldToScreenX(p.getX());
+          double y2 = worldToScreenY(p.getY());
+          
+          trailGc.strokeLine(x1, y1, x2, y2);
+        }
+        prev = p;
+      }
+    }
+
+    // reposition any body nodes currently on screen
+    if (simulator != null && simulator.bodies != null) {
+      simulator.bodies.forEach(this::positionBodyNodeOnly);
+    }
+  }
+
+  private void positionBodyNodeOnly(CelestialBody body) {
+    double screenX = worldToScreenX(body.physicsState.getPosition().getX());
+    double screenY = worldToScreenY(body.physicsState.getPosition().getY());
+    body.graphic.setCenterX(screenX);
+    body.graphic.setCenterY(screenY);
+  }
+
+  private double worldToScreenX(double worldX) { return simulatorPaneCenterX + (worldX / metersPerPixel) + offsetX; }
+  private double worldToScreenY(double worldY) { return simulatorPaneCenterY - (worldY / metersPerPixel) + offsetY; }
+  private double screenToWorldX(double screenX) { return (screenX - simulatorPaneCenterX - offsetX) * metersPerPixel; }
+  private double screenToWorldY(double screenY) { return (simulatorPaneCenterY - screenY + offsetY) * metersPerPixel; }
+
+  private double metersToPixel(double meters) { return meters / metersPerPixel; } // kept if referenced elsewhere
+
+  private void updateElapsedTimeDisplay() {
+    double totalSeconds = simulator.getTotalSimulatedSeconds();
+    long totalHours = (long) (totalSeconds / 3600.0);
+    long years = totalHours / HOURS_PER_YEAR;
+    long remaining = totalHours % HOURS_PER_YEAR;
+    long months = remaining / HOURS_PER_MONTH;
+    remaining %= HOURS_PER_MONTH;
+    long weeks = remaining / HOURS_PER_WEEK;
+    remaining %= HOURS_PER_WEEK;
+    long days = remaining / HOURS_PER_DAY;
+    long hours = remaining % HOURS_PER_DAY;
+    if (elapsedTimeText != null) {
+      elapsedTimeText.setText(
+        String.format("Elapsed: %dy %dm %dw %dd %dh", years, months, weeks, days, hours)
+      );
+    }
   }
 
   public void initialize() {
     initSimulator();
     stopSimBtn.setDisable(true);
   }
-
-    
 }
 
