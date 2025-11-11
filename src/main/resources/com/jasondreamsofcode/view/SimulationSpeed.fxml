@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Slider?>
+
+<VBox xmlns="http://javafx.com/javafx/17.0.1" xmlns:fx="http://javafx.com/fxml" fx:controller="com.jasondreamsofcode.viewmodel.SimulationSpeedController" spacing="10.0">
+  <children>
+    <Label text="Simulation Speed" />
+    <HBox spacing="10.0">
+      <Label fx:id="speedValueLabel" text="1.0x" />
+      <Slider fx:id="speedSlider" min="0.0" max="100.0" value="1.0" showTickLabels="true" showTickMarks="true" majorTickUnit="10" minorTickCount="5" blockIncrement="0.5" HBox.hgrow="ALWAYS" />
+    </HBox>
+  </children>
+</VBox>

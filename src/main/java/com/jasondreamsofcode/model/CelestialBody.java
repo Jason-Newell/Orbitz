@@ -70,6 +70,10 @@ public class CelestialBody {
     this.distance.set(positionVector.magnitude());
   }
 
+  public void setGraphicColor(Color color) {
+    this.graphic.setFill(color);
+  }
+
   @Override
   public String toString() {
     Double pvX = this.physicsState.getPosition().getX();

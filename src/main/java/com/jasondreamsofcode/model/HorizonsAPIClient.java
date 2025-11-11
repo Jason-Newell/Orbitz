@@ -71,13 +71,15 @@ public class HorizonsAPIClient {
   // parses some of the data in an effort to be useful. not all data is parsed
   public static JSONObject parseData(String data) {
     JSONObject result = new JSONObject();
-    JSONObject geophysicalProperties = new JSONObject();
+    JSONObject geophysicalProperties = new JSONObject(); // some bodies use "GEOPHYSICAL PROPERTIES" and some use "PHYSICAL DATA"
+    JSONObject physicalData = new JSONObject();          // for bodies that use "PHYSICAL DATA"
     JSONObject heliocentricOrbit = new JSONObject();
     JSONObject ephemerisInfo = new JSONObject();
     JSONObject vectorData = new JSONObject();
 
     String[] lines = data.split("\n");
     boolean inGeophysicalProperties = false;
+    boolean inPhysicalData = false;
     boolean inHeliocentricOrbit = false;
     boolean inEphemerisInfo = false;
     boolean inVectorData = false;
@@ -86,18 +88,34 @@ public class HorizonsAPIClient {
         line = line.trim();
 
         if (line.startsWith("GEOPHYSICAL PROPERTIES")) {
+          System.out.println("Found GEOPHYSICAL PROPERTIES");
             inGeophysicalProperties = true;
             continue;
-        } else if (line.startsWith("HELIOCENTRIC ORBIT CHARACTERISTICS")) {
+        }
+        else if (line.startsWith("PHYSICAL DATA")) {
+          System.out.println("Found PHYSICAL DATA");
             inGeophysicalProperties = false;
+            inPhysicalData = true;
+            continue;
+        } else if (line.startsWith("HELIOCENTRIC ORBIT CHARACTERISTICS")) {
+          System.out.println("Found HELIOCENTRIC ORBIT CHARACTERISTICS");
+            inGeophysicalProperties = false;
+            inPhysicalData = false;
             inHeliocentricOrbit = true;
             continue;
         } else if (line.startsWith("Ephemeris")) {
+          System.out.println("Found Ephemeris Information");
             inHeliocentricOrbit = false;
+            inGeophysicalProperties = false;
+            inPhysicalData = false;
             inEphemerisInfo = true;
             continue;
         } else if (line.startsWith("$$SOE")) {
+          System.out.println("Found Vector Data");
             inEphemerisInfo = false;
+            inHeliocentricOrbit = false;
+            inGeophysicalProperties = false;
+            inPhysicalData = false;
             inVectorData = true;
             continue;
         } else if (line.startsWith("$$EOE")) {
@@ -111,6 +129,13 @@ public class HorizonsAPIClient {
                 String key = matcher.group(1).trim();
                 BigDecimal value = new BigDecimal(matcher.group(3));
                 geophysicalProperties.put(key, value);
+            }
+        } else if (inPhysicalData) {
+            Matcher matcher = Pattern.compile("^(.*?)(=\\s*([-+]?\\d*\\.?\\d+([eE][-+]?\\d+)?))(.*)$").matcher(line);
+            if (matcher.find()) {
+                String key = matcher.group(1).trim();
+                BigDecimal value = new BigDecimal(matcher.group(3));
+                physicalData.put(key, value);
             }
         } else if (inHeliocentricOrbit) {
             Matcher matcher = Pattern.compile("^(.*?)(=\\s*([-+]?\\d*\\.?\\d+([eE][-+]?\\d+)?))(.*)$").matcher(line);
@@ -148,7 +173,10 @@ public class HorizonsAPIClient {
         }
     }
 
-    result.put("GEOPHYSICAL PROPERTIES", geophysicalProperties);
+    if (!geophysicalProperties.isEmpty()) { 
+      result.put("GEOPHYSICAL PROPERTIES", geophysicalProperties); 
+    }
+    else { result.put("PHYSICAL DATA", physicalData); }
     result.put("HELIOCENTRIC ORBIT CHARACTERISTICS", heliocentricOrbit);
     result.put("Ephemeris Information", ephemerisInfo);
     result.put("$$SOE", vectorData);
@@ -163,7 +191,7 @@ public class HorizonsAPIClient {
           LocalDateTime now = java.time.LocalDateTime.now();
           String startDT = now.toString();
           String endDT = now.plusDays((long) 1).toString();
-          JSONObject result = client.getEphemeris("399", "500@0", startDT, endDT, "1h");
+          JSONObject result = client.getEphemeris("199", "500@0", startDT, endDT, "1h");
           JSONObject parsedResult = parseData(result.get("result").toString());
             
           System.out.println(parsedResult.toString(4));

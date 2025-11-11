@@ -3,9 +3,12 @@ package com.jasondreamsofcode.model;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.json.JSONObject;
+
 import javafx.animation.AnimationTimer;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.scene.paint.Color;
 
 public class UniversalGravitySimulator {
   // simulation listeners
@@ -48,19 +51,97 @@ public class UniversalGravitySimulator {
     // adding earth temporarily for testing
     CelestialBody earth = new CelestialBody(
       "Earth", 
-      5.972e+24, 
+      6.972e+24, 
+      //5.972e+24, 
       new Vector3D(1.115650771154707E+11, 9.611227975130765E+10, 0.0),
-      new Vector3D(-1.991533120721046E+04, 2.246478815407695E+04, 0.0 )
+      new Vector3D(-2.591533120721046E+04, 2.246478815407695E+04, 0.0 )
+      //new Vector3D(-1.991533120721046E+04, 2.246478815407695E+04, 0.0 )
     );
 
     System.out.println(earth);
-    this.bodies.add(earth);
-    
+    //this.bodies.add(earth);
+
+    // add temp earth (based on Horizons data) for testing
+    /*this.addBodyCartesian(
+      "Earth2", 
+      5.972e+24, 
+      96563926556.02923,
+      111025121699.4993,
+      13304343.6274156,
+      -22958.82372782065,
+      19419.54993735597,
+      -0.4115315610713211
+    );*/
+
+    this.populateDefaultBodies();
     this.simulationTimer = initTimer();
+    
   }
 
   public UniversalGravitySimulator() {
     this(DEFAULT_TIME_SCALE_FACTOR);
+  }
+
+  private void populateDefaultBodies() {
+    String[] innerPlanets = { 
+      "199", // Mercury
+      "299", // Venus
+      "399", // Earth
+      "499"  // Mars
+    };
+
+    HorizonsAPIClient apiClient = new HorizonsAPIClient();
+    String startDT = java.time.LocalDateTime.now().toString();
+    String stopDT = java.time.LocalDateTime.now().plusMinutes(1).toString();
+    System.out.println(startDT);
+
+    for (String planetCode : innerPlanets) {
+      try {
+        JSONObject result = apiClient.getEphemeris(
+          planetCode,
+          "500@0",  // center = solar system barycenter
+          startDT,
+          stopDT,
+          "1"
+        );
+
+        JSONObject bodyData = HorizonsAPIClient.parseData(result.get("result").toString());
+        System.out.println("Ephemeris for " + planetCode + ": " + bodyData.toString(2));
+        JSONObject bodyInfo = bodyData.getJSONObject("Ephemeris Information");
+        JSONObject bodySOEs = bodyData.getJSONObject("$$SOE");
+        JSONObject bodyProperties = bodyData.has("GEOPHYSICAL PROPERTIES") ? 
+          bodyData.getJSONObject("GEOPHYSICAL PROPERTIES") : 
+          bodyData.getJSONObject("PHYSICAL DATA");
+        
+        // get first key in bodyPhysics by iterating over keys in SOEs
+        String firstSOEKey = "";
+        java.util.Iterator<String> it = bodySOEs.keys();
+        if (it.hasNext()) {
+          firstSOEKey = it.next();
+        }
+
+        JSONObject bodyPhysics = bodySOEs.getJSONObject(firstSOEKey);
+        String name = bodyInfo.getString("Target body name").trim();
+        Double gm = bodyProperties.has("GM, km^3/s^2") ? bodyProperties.getDouble("GM, km^3/s^2") * 10e9 : bodyProperties.getDouble("GM (km^3/s^2)") * 10e9;
+        Double mass = gm / UniversalGravitySimulator.GRAVITATIONAL_CONSTANT;
+
+        // create body and add to Celestial Bodies table
+        this.addBodyCartesian(
+          name,
+          mass,
+          bodyPhysics.getBigDecimal("X").doubleValue() * 1000,  // convert km to m
+          bodyPhysics.getBigDecimal("Y").doubleValue() * 1000,  
+          bodyPhysics.getBigDecimal("Z").doubleValue() * 1000, 
+          bodyPhysics.getBigDecimal("VX").doubleValue() * 1000, // convert km/s to m/s
+          bodyPhysics.getBigDecimal("VY").doubleValue() * 1000, 
+          bodyPhysics.getBigDecimal("VZ").doubleValue() * 1000  
+        );
+
+        
+      } catch (Exception e) {
+        e.printStackTrace();
+      }
+    }
   }
 
   private AnimationTimer initTimer() {
@@ -114,6 +195,9 @@ public class UniversalGravitySimulator {
     Vector3D positionVector = new Vector3D(x, y, z);
     Vector3D velocityVector = new Vector3D(vx, vy, vz);
     CelestialBody newBody = new CelestialBody(name, m, positionVector, velocityVector);
+
+    newBody.setGraphicColor(Color.color(Math.random(), Math.random(), Math.random())); // set random color for graphic representation
+    System.out.println(newBody);
 
     this.bodies.add(newBody);
   }
@@ -308,5 +392,15 @@ public class UniversalGravitySimulator {
   // not fond of the name here
   public void RemoveRemoveBodyListener(AfterRemoveBodyListener listener) {
     this.removeBodyListeners.remove(listener);
+  }
+
+  // simulation speed control
+  public double getTimeScaleFactor() {
+    return this.timeScaleFactor;
+  }
+
+  public void setTimeScaleFactor(double timeScaleFactor) {
+    if (timeScaleFactor <= 0) return; // ignore invalid values
+    this.timeScaleFactor = timeScaleFactor;
   }
 }
