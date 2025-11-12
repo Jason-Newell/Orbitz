@@ -110,6 +110,9 @@ public class PrimaryController {
     if (!simulatorPane.getChildren().contains(bodyGraphic) && withinBounds) simulatorPane.getChildren().add(bodyGraphic);
     if (simulatorPane.getChildren().contains(bodyGraphic) && !withinBounds) simulatorPane.getChildren().remove(bodyGraphic);
 
+    // make sure sun graphic is always on top
+    if (sunCircle != null) { sunCircle.toFront(); }
+
     // trail: draw last segment only (fast path)
     if (withinBounds) {
       Vector3D worldPos = body.physicsState.getPosition();
@@ -122,7 +125,7 @@ public class PrimaryController {
 
         if (fill instanceof Color) {
           Color c = (Color) fill;
-          trailGc.setStroke(Color.color(c.getRed(), c.getGreen(), c.getBlue(), 0.5));
+          trailGc.setStroke(Color.color(c.getRed(), c.getGreen(), c.getBlue(), 0.15));
         } else {
           trailGc.setStroke(Color.gray(0.7, 0.8));
         }

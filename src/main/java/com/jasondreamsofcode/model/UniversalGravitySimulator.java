@@ -11,79 +11,44 @@ import javafx.collections.ObservableList;
 import javafx.scene.paint.Color;
 
 public class UniversalGravitySimulator {
+  // available integration methods
+  public enum IntegrationMethod { VELOCITY_VERLET, RK4 }
+
+  // constants
+  private static final double DEFAULT_TIME_SCALE_FACTOR = 500000;   // how much faster than real time the simulation runs by default
+  public static final double GRAVITATIONAL_CONSTANT = 6.67430e-11;  // using Newtonian G 
+  public static final double SOLAR_MASS = 1.989e30;
   // simulation listeners
   public interface AfterStepListener { void afterStep(long now, ObservableList<CelestialBody> bodies);}  // excecuted after each simulation step
   public interface AfterBodyCalculationListener { void afterBodyCalculation(CelestialBody body); } // executed after each body calculation during the simulation
   public interface AfterRemoveBodyListener { void afterRemoveBody(CelestialBody body); } // executed after a body is removed from the simulation
-
-  private static final double DEFAULT_TIME_SCALE_FACTOR = 500000; // how much faster than real time the simulation runs by
-  //private static final double DEFAULT_DELTA_TIME = 0.1;
   private final List<AfterStepListener> stepListeners = new ArrayList<>();
   private final List<AfterBodyCalculationListener> calculationListeners = new ArrayList<>();
   private final List<AfterRemoveBodyListener> removeBodyListeners = new ArrayList<>(); 
 
-  public static final double GRAVITATIONAL_CONSTANT = 6.67430e-11;
-  public static final double SOLAR_MASS = 1.989e30;
-  public final ObservableList<CelestialBody> bodies = FXCollections.observableArrayList();  // the list of celestial bodies to include in the simulation
+  public final ObservableList<CelestialBody> bodies = FXCollections.observableArrayList(); // list of bodies in the simulation
+  private final IntegrationMethod integrationMethod; // selected integration method   
   
-  //private final List<CelestialBody> bodiesQue = new ArrayList<>();  // a que to hold newly added bodies until it's (thread) safe to do so 
   private CelestialBody referenceBody;  // the sun
-  //private final double deltaT; // time interval between steps (in seconds)
-  
-  //private double scaledDeltaT;
   private boolean simulationRunning = false;
   private AnimationTimer simulationTimer;
   private double timeScaleFactor; // how fast to speed the simulation up by
-  private int counter = 0;
   private long lastStepTime;  //  the last time a simulation step was ran. used to calculate deltaT
-  private double totalSimulatedSeconds = 0.0;
- 
-  public UniversalGravitySimulator(double timeScaleFactor) {
-    //this.deltaT = deltaTime;
+  private double totalSimulatedSeconds = 0.0; // total simulated time elapsed
+  private int stepCount = 0;
+
+  public UniversalGravitySimulator(IntegrationMethod method, double timeScaleFactor) {
+    this.integrationMethod = method;
     this.timeScaleFactor = timeScaleFactor;
-    /*
-    this.referenceBody = new CelestialBody(  // TODO: allow custom reference body to be add during init
-      "The Sun", 
-      SOLAR_MASS, 
-      new Vector3D(0.0, 0.0, 0.0),
-      new Vector3D(0.0, 0.0, 0.0)
-    );
-    this.bodies.add(this.referenceBody);
-    */
     this.referenceBody = null;
-    // adding earth temporarily for testing
-    CelestialBody earth = new CelestialBody(
-      "Earth", 
-      6.972e+24, 
-      //5.972e+24, 
-      new Vector3D(1.115650771154707E+11, 9.611227975130765E+10, 0.0),
-      new Vector3D(-2.591533120721046E+04, 2.246478815407695E+04, 0.0 )
-      //new Vector3D(-1.991533120721046E+04, 2.246478815407695E+04, 0.0 )
-    );
-
-    System.out.println(earth);
-    //this.bodies.add(earth);
-
-    // add temp earth (based on Horizons data) for testing
-    /*this.addBodyCartesian(
-      "Earth2", 
-      5.972e+24, 
-      96563926556.02923,
-      111025121699.4993,
-      13304343.6274156,
-      -22958.82372782065,
-      19419.54993735597,
-      -0.4115315610713211
-    );*/
-
     this.populateDefaultBodies();
     this.simulationTimer = initTimer();
-    
   }
 
-  public UniversalGravitySimulator() {
-    this(DEFAULT_TIME_SCALE_FACTOR);
-  }
+  // convenience ctors 
+  public UniversalGravitySimulator(double timeScaleFactor) { this(IntegrationMethod.VELOCITY_VERLET, timeScaleFactor); }
+  public UniversalGravitySimulator(IntegrationMethod method) { this(method, DEFAULT_TIME_SCALE_FACTOR); }
+  public UniversalGravitySimulator() { this(IntegrationMethod.VELOCITY_VERLET, DEFAULT_TIME_SCALE_FACTOR); }
 
   private void populateDefaultBodies() {
     String[] innerPlanets = { 
@@ -91,7 +56,11 @@ public class UniversalGravitySimulator {
       "199", // Mercury
       "299", // Venus
       "399", // Earth
-      "499"  // Mars
+      "499",  // Mars
+      "599",  // Jupiter
+      "699",  // Saturn
+      "799",  // Uranus
+      "899"   // Neptune
     };
 
     HorizonsAPIClient apiClient = new HorizonsAPIClient();
@@ -103,7 +72,7 @@ public class UniversalGravitySimulator {
       try {
         JSONObject result = apiClient.getEphemeris(
           planetCode,
-          "500@0",  // center = solar system barycenter
+          "500@0",  // barycentric frame
           startDT,
           stopDT,
           "1"
@@ -148,55 +117,6 @@ public class UniversalGravitySimulator {
     }
   }
 
-  private AnimationTimer initTimer() {
-    return new AnimationTimer() {
-      
-      @Override
-      public void handle(long now) {
-        // calculate deltaT based on user provided time scale factor and the time difference 
-        // between now and last time the step happened
-        if (lastStepTime > 0) {
-          double deltaSeconds = (now - lastStepTime) / 1_000_000_000.0;
-          double deltaT = timeScaleFactor * deltaSeconds; // real time scaled by time scale factor
-          double maxDelta = 3600 * 8760; // cap deltaT to 1 year max to avoid large jumps
-          if (deltaT > maxDelta) deltaT = maxDelta;
-          step(deltaT); // perform calculations
-          //System.out.println("stepped with deltaT: " + deltaT + " seconds");
-        }
-    
-        lastStepTime = now;
-
-        // run after step listeners
-        for (AfterStepListener listener : stepListeners) {
-          listener.afterStep(now, bodies);
-        }
-      }
-    };
-  }
-
-  /* 
-    currently not in use.  was original addBody method but switched to using vectors fully instead of
-    using polar coordinats and converting them to vectors.  keeping incase I add polar coords as
-    an option later.
-  */
-  public void addBodyPolar(String name, double m, double r, double v, double a, double va) {
-    Vector3D angleVector = Vector3D.fromPolar(r, Math.toRadians(a));      // get vector based on distance and angle from the Sun
-    Vector3D velocityVector = Vector3D.fromPolar(v, Math.toRadians(va));  // get vector based on velocity and angle of direction 
-
-    System.out.println("Angle given: " + a + ", Vector calculated: " + angleVector);
-    System.out.println("Velocity given: " + v + ", Velocity Angle given: " + va + ", Vector calculated: " + velocityVector);
-    CelestialBody newBody = new CelestialBody(name, m, angleVector, velocityVector);
-
-    // add new body to the que so it can be added at the beginning of the simulation loop (vs during the loop)
-    /* depreciated.  now using animationTimer which runs on the application thread (no need to ensure thread safe-ness)
-    synchronized (this.bodiesQue) {
-        this.bodiesQue.add(newBody);
-    }
-    */
-
-    this.bodies.add(newBody);
-  }
-
   public void addBodyCartesian(String name, double m, double x, double y, double z, double vx, double vy, double vz) {
     Vector3D positionVector = new Vector3D(x, y, z);
     Vector3D velocityVector = new Vector3D(vx, vy, vz);
@@ -223,8 +143,9 @@ public class UniversalGravitySimulator {
 
     this.simulationRunning = true;
     this.lastStepTime = 0;
+    this.stepCount = 0;
     this.simulationTimer.start();
-   
+  
   }
 
   public void stop() {
@@ -234,149 +155,218 @@ public class UniversalGravitySimulator {
     this.simulationTimer.stop();
   }
 
-  // not in use (keeping incase I change integration method or add options for another method)
-  private void computeForces() {
-    // reset all accelerations back to 0
-    for (CelestialBody body : this.bodies) {
-      body.physicsState.getAcceleration().setX(0);
-      body.physicsState.getAcceleration().setY(0);
-    }
+   private AnimationTimer initTimer() {
+    return new AnimationTimer() {
+      @Override
+      public void handle(long now) {
+        if (lastStepTime > 0) {
+          // to make things simple (and stable), 1 second of simulated time = 1 second of real time
+          // then, we use a scale factor to speed up the simulation 
+          double deltaSeconds = (now - lastStepTime) / 1_000_000_000.0; // convert nanoseconds to seconds
+          double simDelta = timeScaleFactor * deltaSeconds; // scale simulated time delta
 
-    // now calculate forces between bodies
-    int bodyCount = this.bodies.size(); 
-    for (int i = 0; i < bodyCount; i++) {
-      CelestialBody body1 = this.bodies.get(i);
-      for (int j = i + 1; j < bodyCount; j++) {
-        CelestialBody body2 = this.bodies.get(j);
+          // for further stability, break large time steps into smaller sub-steps
+          final double maxSubStep = 3600.0; // 1 hour simulated time per physics step
+          int steps = (int)Math.ceil(simDelta / maxSubStep);
+          if (steps < 1) steps = 1;
+          double deltaTime = simDelta / steps;
 
-        // calculate distance from each other based on x,y position
-        Vector3D deltaR = body2.physicsState.getPosition().subtract(body1.physicsState.getPosition());  
-        double r = deltaR.magnitude(); 
+          for (int i = 0; i < steps; i++) {
+            step(deltaTime);
 
-        // calculate gravitational force between the two bodies
-        double gfm = (GRAVITATIONAL_CONSTANT * body1.getMass() * body2.getMass()) / (r * r);
-        Vector3D gf = deltaR.normalize().multiply(gfm);
+            // log energy to see how well it's conserved
+            if (stepCount % 100 == 0) { System.out.println("Energy: " + computeTotalEnergy());}
+          }
+        }
+        lastStepTime = now;
 
-        // update accelerations based on computer force, but don't update the sun's  (a = F/M) 
-        PhysicsState b1ps = body1.physicsState;
-        PhysicsState b2ps = body2.physicsState;
-        Vector3D b1AccelVector = b1ps.getAcceleration();
-        Vector3D b2AccelVector = b2ps.getAcceleration();
-
-        
-        if (body1 != this.referenceBody) b1ps.setAcceleration(
-          b1AccelVector.add(
-            gf.divide(body1.getMass())
-          )
-        );
-
-        if (body2 != this.referenceBody) b2ps.setAcceleration(
-          b2AccelVector.add(
-            gf.divide(body2.getMass())
-          )
-        );
+        // run after step listeners
+        for (AfterStepListener listener : stepListeners) {
+          listener.afterStep(now, bodies);
+        }
       }
-    }
-  }
-
-  public Vector3D computeForce(double mass1, Vector3D positionVector1, double mass2, Vector3D positionVector2) {
-    double G = UniversalGravitySimulator.GRAVITATIONAL_CONSTANT;
-
-    // calculate distance from each other based on x,y position
-    Vector3D deltaR = positionVector2.subtract(positionVector1);  
-    double r = deltaR.magnitude(); 
-
-    if (r == 0) return new Vector3D(0.0, 0.0, 0.0);  // avoid divizion by zero
-
-    // calculate gravitational force between the two bodies
-    double gfm = (G * mass1 * mass2) / (r * r);
-    
-    return deltaR.normalize().multiply(gfm);
-  }
-  
-  private Vector3D computeAcceleration(CelestialBody body, Vector3D position) {
-    Vector3D a = new Vector3D(0, 0, 0);
-
-    // calculate forces between all the bodies
-    for (CelestialBody otherBody : bodies) {
-      if (otherBody == body) continue;
-
-      Vector3D gf = computeForce(body.getMass(), position, otherBody.getMass(), otherBody.physicsState.getPosition()); // get force as 3D Vector
-      a = a.add(gf.divide(body.getMass())); // update acceleration based on computed force (a = F/M) 
-    }
-
-    return a;
+    };
   }
 
   private void step(double deltaT) {
     totalSimulatedSeconds += deltaT;
+    switch (integrationMethod) {
+      case RK4:
+        stepRK4(deltaT);
+        break;
+      case VELOCITY_VERLET:
+        stepVelocityVerlet(deltaT);
+        break;
+      default:
+        throw new IllegalStateException("Unexpected integration method: " + integrationMethod);
+    }
+    this.stepCount++;
+  }
 
-    // add any newly added bodies from the que into the bodies list
-    /* depreciated.  now using animationTimer which runs on the application thread (no need to ensure thread safe-ness)
-    synchronized (bodiesQue) {
-        bodies.addAll(bodiesQue);
-        bodiesQue.clear();
-    }*/
+  // Velocity Verlet integration method
+  private void stepVelocityVerlet(double dt) {
+    int bodyCount = bodies.size();
+    Vector3D[] pos = new Vector3D[bodyCount];
+    Vector3D[] vel = new Vector3D[bodyCount];
 
-    // loop through each body and calculate new position based on all the other bodies
-    for (CelestialBody body : bodies) {
-      //if (body == referenceBody) continue; // the reference body is stationary, so don't compute. 
-      //System.out.println(body.getName() + " - " + counter);
-      // using RK4 integration mehod: change in position = 1/6(k1 + 2k2 + 2k3 + k4)
-      // before we start the k-orders, get the initial position/velocity to build upon
-      Vector3D initPosition = body.physicsState.getPosition();
-      Vector3D initVelocity = body.physicsState.getVelocity();
-      Vector3D tempPosition, tempVelocity,
-                k1v, k1p, k2v, k2p, k3v, k3p, k4v, k4p;
-      double kScaler = 0.5;
+    // get current position and velocity for all bodies
+    for (int i = 0; i < bodyCount; i++) {
+      pos[i] = bodies.get(i).physicsState.getPosition();
+      vel[i] = bodies.get(i).physicsState.getVelocity();
+    }
 
-      // k1
-      k1v = computeAcceleration(body, initPosition).multiply(deltaT);
-      k1p = initVelocity.multiply(deltaT);
-      tempPosition = initPosition.add(k1p.multiply(kScaler));
-      tempVelocity = initVelocity.add(k1v.multiply(kScaler));
+    Vector3D[] acc = computeAccelerations(pos); // get current accelerations
+    
+    // set up arrays for new positions and half-step velocities
+    Vector3D[] newPos = new Vector3D[bodyCount];
+    Vector3D[] halfVel = new Vector3D[bodyCount];
 
-      // k2
-      k2v = computeAcceleration(body, tempPosition).multiply(deltaT);
-      k2p = tempVelocity.multiply(deltaT);
-      tempPosition = initPosition.add(k2p.multiply(kScaler));
-      tempVelocity = initVelocity.add(k2v.multiply(kScaler));
+    // calculate new positions and half-step velocities
+    for (int i = 0; i < bodyCount; i++) {
+      newPos[i] = pos[i]
+        .add(vel[i].multiply(dt))
+        .add(acc[i].multiply(0.5 * dt * dt));
+      halfVel[i] = vel[i].add(acc[i].multiply(0.5 * dt));
+    }
 
-      // k3
-      k3v = computeAcceleration(body, tempPosition).multiply(deltaT);
-      k3p = tempVelocity.multiply(deltaT);
-      tempPosition = initPosition.add(k3p.multiply(kScaler));
-      tempVelocity = initVelocity.add(k3v.multiply(kScaler));
+    Vector3D[] newAcc = computeAccelerations(newPos); // compute new accelerations based on new positions
 
-      // k4
-      k4v = computeAcceleration(body, tempPosition).multiply(deltaT);
-      k4p = tempVelocity.multiply(deltaT);
-      
-      // update position and velocity: delta = 1/6(k1 + 2k2 + 2k3 + k4)
-      Vector3D newPos = body.physicsState.getPosition().add(
-        k1p.add(k2p.multiply(2))
-        .add(k3p.multiply(2))
-        .add(k4p)
-        .multiply(1.0 / 6.0)
-      );
+    // update bodies with new positions and velocities
+    for (int i = 0; i < bodyCount; i++) {
+      CelestialBody b = bodies.get(i);
+      Vector3D vNext = halfVel[i].add(newAcc[i].multiply(0.5 * dt));
+      b.physicsState.setPosition(newPos[i]);
+      b.physicsState.setVelocity(vNext);
 
-      Vector3D newVel = body.physicsState.getVelocity().add(
-        k1v.add(k2v.multiply(2))
-        .add(k3v.multiply(2))
-        .add(k4v)
-        .multiply(1.0 / 6.0)
-      );
-
-      body.physicsState.setPosition(newPos);
-      body.physicsState.setVelocity(newVel);
-
-      // run after body calculation listeners
-      for (AfterBodyCalculationListener listener : calculationListeners) {
-        listener.afterBodyCalculation(body);
-      }
-      counter++;
+      for (AfterBodyCalculationListener listener : calculationListeners) listener.afterBodyCalculation(b);
     }
   }
+
+  // RK4 integration method
+  private void stepRK4(double dt) {
+    int n = bodies.size();
+    Vector3D[] p = new Vector3D[n];
+    Vector3D[] v = new Vector3D[n];
+    for (int i = 0; i < n; i++) {
+      p[i] = bodies.get(i).physicsState.getPosition();
+      v[i] = bodies.get(i).physicsState.getVelocity();
+    }
+
+    // k1
+    Vector3D[] a1 = computeAccelerations(p);
+    Vector3D[] k1p = new Vector3D[n];
+    Vector3D[] k1v = new Vector3D[n];
+    for (int i = 0; i < n; i++) { k1p[i] = v[i]; k1v[i] = a1[i]; }
+
+    // k2
+    Vector3D[] p2 = new Vector3D[n];
+    Vector3D[] v2 = new Vector3D[n];
+    for (int i = 0; i < n; i++) {
+      p2[i] = p[i].add(k1p[i].multiply(0.5 * dt));
+      v2[i] = v[i].add(k1v[i].multiply(0.5 * dt));
+    }
+    Vector3D[] a2 = computeAccelerations(p2);
+    Vector3D[] k2p = new Vector3D[n];
+    Vector3D[] k2v = new Vector3D[n];
+    for (int i = 0; i < n; i++) { k2p[i] = v2[i]; k2v[i] = a2[i]; }
+
+    // k3
+    Vector3D[] p3 = new Vector3D[n];
+    Vector3D[] v3 = new Vector3D[n];
+    for (int i = 0; i < n; i++) {
+      p3[i] = p[i].add(k2p[i].multiply(0.5 * dt));
+      v3[i] = v[i].add(k2v[i].multiply(0.5 * dt));
+    }
+    Vector3D[] a3 = computeAccelerations(p3);
+    Vector3D[] k3p = new Vector3D[n];
+    Vector3D[] k3v = new Vector3D[n];
+    for (int i = 0; i < n; i++) { k3p[i] = v3[i]; k3v[i] = a3[i]; }
+
+    // k4
+    Vector3D[] p4 = new Vector3D[n];
+    Vector3D[] v4 = new Vector3D[n];
+    for (int i = 0; i < n; i++) {
+      p4[i] = p[i].add(k3p[i].multiply(dt));
+      v4[i] = v[i].add(k3v[i].multiply(dt));
+    }
+    Vector3D[] a4 = computeAccelerations(p4);
+    Vector3D[] k4p = new Vector3D[n];
+    Vector3D[] k4v = new Vector3D[n];
+    for (int i = 0; i < n; i++) { k4p[i] = v4[i]; k4v[i] = a4[i]; }
+
+    // Combine
+    for (int i = 0; i < n; i++) {
+      CelestialBody b = bodies.get(i);
+      Vector3D newP = p[i]
+        .add(k1p[i].multiply(dt / 6.0))
+        .add(k2p[i].multiply(dt / 3.0))
+        .add(k3p[i].multiply(dt / 3.0))
+        .add(k4p[i].multiply(dt / 6.0));
+
+      Vector3D newV = v[i]
+        .add(k1v[i].multiply(dt / 6.0))
+        .add(k2v[i].multiply(dt / 3.0))
+        .add(k3v[i].multiply(dt / 3.0))
+        .add(k4v[i].multiply(dt / 6.0));
+
+      b.physicsState.setPosition(newP);
+      b.physicsState.setVelocity(newV);
+
+      for (AfterBodyCalculationListener listener : calculationListeners) listener.afterBodyCalculation(b);
+    }
+  }
+
+  // computes accelerations for all bodies given a positions array 
+  private Vector3D[] computeAccelerations(Vector3D[] positions) {
+    int bodyCount = bodies.size(); // couldn't resist the pun
+    Vector3D[] accelArr = new Vector3D[bodyCount];
+
+    for (int i = 0; i < bodyCount; i++) {
+      accelArr[i] = new Vector3D(0, 0, 0);
+      
+      Vector3D pi = positions[i];
+      Vector3D ai = accelArr[i];
+      
+      for (int j = 0; j < bodyCount; j++) {
+        if (i == j) continue; // don't compute against itself
+        CelestialBody body = bodies.get(j); 
+        Vector3D delta = positions[j].subtract(pi);
+        double r = delta.magnitude();
+        if (r == 0) continue;
+
+        // apply Newton's law of universal gravitation in vector form (F = G * (m1*m2) / r^2 * r̂)
+        ai = ai.add(delta.multiply(GRAVITATIONAL_CONSTANT * body.getMass() / (r * r * r)));
+      }
+      accelArr[i] = ai;
+    }
+    return accelArr;
+  }
+
+  public double computeTotalEnergy() {
+    double ke = 0.0, pe = 0.0;
+
+    // Kinetic energy: ½ m v²
+    for (CelestialBody b : bodies) {
+        double v2 = b.physicsState.getVelocity().magnitudeSq();
+        ke += 0.5 * b.getMass() * v2;
+    }
+
+    // Potential energy: -G m1 m2 / r
+    for (int i = 0; i < bodies.size(); i++) {
+        for (int j = i + 1; j < bodies.size(); j++) {
+            CelestialBody b1 = bodies.get(i);
+            CelestialBody b2 = bodies.get(j);
+            double r = b1.physicsState.getPosition()
+                         .subtract(b2.physicsState.getPosition())
+                         .magnitude();
+            if (r > 1e6) {  // avoid division by zero
+                pe -= GRAVITATIONAL_CONSTANT * b1.getMass() * b2.getMass() / r;
+            }
+        }
+    }
+
+    return ke + pe;
+}
 
   public void addStepListener(AfterStepListener listener) {
     this.stepListeners.add(listener);
@@ -399,7 +389,7 @@ public class UniversalGravitySimulator {
   }
 
   // not fond of the name here
-  public void RemoveRemoveBodyListener(AfterRemoveBodyListener listener) {
+  public void removeRemoveBodyListener(AfterRemoveBodyListener listener) {
     this.removeBodyListeners.remove(listener);
   }
 
@@ -420,5 +410,23 @@ public class UniversalGravitySimulator {
   public void resetElapsedTime() {
     this.totalSimulatedSeconds = 0.0;
     this.lastStepTime = 0;
+  }
+
+
+
+  /* 
+    currently not in use.  was original addBody method but switched to using vectors fully instead of
+    using polar coordinats and converting them to vectors.  keeping incase I add polar coords as
+    an option later.
+  */
+  public void addBodyPolar(String name, double m, double r, double v, double a, double va) {
+    Vector3D angleVector = Vector3D.fromPolar(r, Math.toRadians(a));      // get vector based on distance and angle from the Sun
+    Vector3D velocityVector = Vector3D.fromPolar(v, Math.toRadians(va));  // get vector based on velocity and angle of direction 
+
+    System.out.println("Angle given: " + a + ", Vector calculated: " + angleVector);
+    System.out.println("Velocity given: " + v + ", Velocity Angle given: " + va + ", Vector calculated: " + velocityVector);
+    CelestialBody newBody = new CelestialBody(name, m, angleVector, velocityVector);
+
+    this.bodies.add(newBody);
   }
 }
