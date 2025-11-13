@@ -8,7 +8,6 @@ import org.json.JSONObject;
 import javafx.animation.AnimationTimer;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.scene.paint.Color;
 
 public class UniversalGravitySimulator {
   // available integration methods
@@ -51,27 +50,16 @@ public class UniversalGravitySimulator {
   public UniversalGravitySimulator() { this(IntegrationMethod.VELOCITY_VERLET, DEFAULT_TIME_SCALE_FACTOR); }
 
   private void populateDefaultBodies() {
-    String[] innerPlanets = { 
-      "10", // Sun
-      "199", // Mercury
-      "299", // Venus
-      "399", // Earth
-      "499",  // Mars
-      "599",  // Jupiter
-      "699",  // Saturn
-      "799",  // Uranus
-      "899"   // Neptune
-    };
-
+    // populate with solar system bodies from Horizons API
+    PlanetCatalog[] planets = PlanetCatalog.values();
     HorizonsAPIClient apiClient = new HorizonsAPIClient();
     String startDT = java.time.LocalDateTime.now().toString();
     String stopDT = java.time.LocalDateTime.now().plusMinutes(1).toString();
-    System.out.println(startDT);
 
-    for (String planetCode : innerPlanets) {
+    for (PlanetCatalog planet : planets) {
       try {
         JSONObject result = apiClient.getEphemeris(
-          planetCode,
+          planet.getCode() + "",  // target as string
           "500@0",  // barycentric frame
           startDT,
           stopDT,
@@ -79,7 +67,7 @@ public class UniversalGravitySimulator {
         );
 
         JSONObject bodyData = HorizonsAPIClient.parseData(result.get("result").toString());
-        System.out.println("Ephemeris for " + planetCode + ": " + bodyData.toString(2));
+        System.out.println("Ephemeris for " + planet.getName() + ": " + bodyData.toString(2));
         JSONObject bodyInfo = bodyData.getJSONObject("Ephemeris Information");
         JSONObject bodySOEs = bodyData.getJSONObject("$$SOE");
         JSONObject bodyProperties = bodyData.has("GEOPHYSICAL PROPERTIES") ? 
@@ -110,7 +98,10 @@ public class UniversalGravitySimulator {
           bodyPhysics.getBigDecimal("VZ").doubleValue() * 1000  
         );
 
-        
+        // get newly created body and set color and radius based on planet catalog
+        this.bodies.get(this.bodies.size() - 1).setColor(planet.getDefaultColor());
+        this.bodies.get(this.bodies.size() - 1).setRadius("Sun".equals(planet.getName()) ? 1 : planet.getDefaultRadius());
+
       } catch (Exception e) {
         e.printStackTrace();
       }
@@ -123,7 +114,7 @@ public class UniversalGravitySimulator {
     CelestialBody newBody = new CelestialBody(name, m, positionVector, velocityVector);
 
     if (name.contains("Sun")) this.referenceBody = newBody; // set reference body if this is the sun
-    newBody.setGraphicColor(Color.color(Math.random(), Math.random(), Math.random())); // set random color for graphic representation
+    
     System.out.println(newBody);
 
     this.bodies.add(newBody);

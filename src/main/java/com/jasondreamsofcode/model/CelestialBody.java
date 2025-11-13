@@ -21,11 +21,11 @@ public class CelestialBody {
   public PhysicsState physicsState;
   public Circle graphic;
 
-  public CelestialBody(String name, double mass, Vector3D positionVector, Vector3D velocityVector) {
+  public CelestialBody(String name, double mass, double graphicRadius, Color graphicColor, Vector3D positionVector, Vector3D velocityVector) {
     this.name = new SimpleStringProperty(name);
     this.mass = new SimpleDoubleProperty(mass);
     this.physicsState = new PhysicsState(positionVector, velocityVector);
-    this.graphic = new Circle(-100, -100, 10, Color.BLUE); // default for now
+    this.graphic = new Circle(-100, -100, graphicRadius, graphicColor); 
     instanceCount++;
 
     // Initialize observable properties based on Vector3D data
@@ -35,8 +35,30 @@ public class CelestialBody {
 
   }
 
+  // convenience ctors
+
+  // with random color and default graphic radius
+  public CelestialBody(String name, double mass, Vector3D positionVector, Vector3D velocityVector) {
+    this(name, mass, 5.0, Color.color(Math.random(), Math.random(), Math.random()), positionVector, velocityVector);
+  }
+
+  // with default graphic radius
+  public CelestialBody(String name, double mass, Color graphicColor, Vector3D positionVector, Vector3D velocityVector) {
+    this(name, mass, 5.0, graphicColor, positionVector, velocityVector);
+  }
+
+  // with random graphic color
+  public CelestialBody(String name, double mass, double graphicRadius, Vector3D positionVector, Vector3D velocityVector) {
+    this(name, mass, graphicRadius, Color.color(Math.random(), Math.random(), Math.random()), positionVector, velocityVector);
+  }
+
+  // auto-generated name, random color, and default graphic radius
   public CelestialBody(double mass, Vector3D positionVector, Vector3D velocityVector) {
-    this("CB_" + instanceCount, mass, positionVector, velocityVector);
+    this(mass, 5.0, Color.color(Math.random(), Math.random(), Math.random()), positionVector, velocityVector);
+  }
+  // auto-generated name
+  public CelestialBody(double mass, double graphicRadius, Color graphicColor, Vector3D positionVector, Vector3D velocityVector) {
+    this("CB_" + instanceCount, mass, graphicRadius, graphicColor, positionVector, velocityVector);
   }
 
   // getters and setters 
@@ -52,6 +74,9 @@ public class CelestialBody {
   public double getVelocity() { return velocity.get(); }
   public double getDistance() { return distance.get(); }
 
+  
+  public void setColor(Color color) { this.graphic.setFill(color); }
+  public void setRadius(double radius) { this.graphic.setRadius(radius); }
   public void setName(String name) { this.name.set(name); }
   public void setMass(double mass) { this.mass.set(mass); }
   
@@ -70,9 +95,7 @@ public class CelestialBody {
     this.distance.set(positionVector.magnitude());
   }
 
-  public void setGraphicColor(Color color) {
-    this.graphic.setFill(color);
-  }
+  
 
   @Override
   public String toString() {

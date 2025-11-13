@@ -4,12 +4,14 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.time.LocalDateTime;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.json.JSONObject;
+
 
 public class HorizonsAPIClient {
   // API Reference: https://ssd-api.jpl.nasa.gov/doc/horizons.html#center
@@ -42,27 +44,30 @@ public class HorizonsAPIClient {
       "&STEP_SIZE='%s'",
       target, location, startTime, stopTime, stepSize
     );
-      // Build the full URL
-      URL url = new URL(BASE_URL + params);
-      System.out.println("URL:" + url.toString());
-      HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+
+    // Build the full URL using URI to avoid the deprecated URL(String) constructor
+    URI uri = new URI(BASE_URL + params);
+    URL url = uri.toURL();
+    System.out.println("URL:" + url.toString());
+    HttpURLConnection connection = (HttpURLConnection) url.openConnection();
       connection.setRequestMethod("GET");
       connection.setRequestProperty("Accept", "application/json");
 
       int responseCode = connection.getResponseCode();
       if (responseCode == HttpURLConnection.HTTP_OK) {
-          BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()));
-          String inputLine;
-          StringBuilder response = new StringBuilder();
+        BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()));
+        String inputLine;
+        StringBuilder response = new StringBuilder();
 
-          while ((inputLine = in.readLine()) != null) {
-              response.append(inputLine);
-          }
-          in.close();
+        while ((inputLine = in.readLine()) != null) { 
+            response.append(inputLine);
+        }
+        in.close();
 
-          // Parse response as JSON
-          JSONObject jsonResponse = new JSONObject(response.toString());
-          return jsonResponse;
+        // Parse response as JSON
+        JSONObject jsonResponse = new JSONObject(response.toString());
+        
+        return jsonResponse;
       } else {
           throw new Exception("Failed to fetch data: HTTP error code " + responseCode);
       }
@@ -186,18 +191,16 @@ public class HorizonsAPIClient {
 
   public static void main(String[] args) {
       try {
-          HorizonsAPIClient client = new HorizonsAPIClient();
-          // Example query: Earth from geocentric position, current position only
-          LocalDateTime now = java.time.LocalDateTime.now();
-          String startDT = now.toString();
-          String endDT = now.plusDays((long) 1).toString();
-          JSONObject result = client.getEphemeris("199", "500@0", startDT, endDT, "1h");
-          JSONObject parsedResult = parseData(result.get("result").toString());
-            
-          System.out.println(parsedResult.toString(4));
-
-          // Output the received data
-          //System.out.println("Ephemeris Data: " + result.toString(4)); // pretty print JSON
+        // Example query: Earth from geocentric position, current position only
+        HorizonsAPIClient client = new HorizonsAPIClient();
+        LocalDateTime now = java.time.LocalDateTime.now();
+        String startDT = now.toString();
+        String endDT = now.plusDays((long) 1).toString();
+        JSONObject result = client.getEphemeris("399", "500@0", startDT, endDT, "1h");
+        JSONObject parsedResult = parseData(result.get("result").toString());
+          
+        // Output the received data
+        System.out.println("Ephemeris Data: " + parsedResult.toString(4)); // pretty print JSON
       } catch (Exception e) {
           e.printStackTrace();
       }

@@ -39,7 +39,7 @@ public class PrimaryController {
   private double simulatorPaneCenterX, simulatorPaneCenterY;
 
   // Camera (world -> screen)
-  private double metersPerPixel = 500_000_000.0; // zoom
+  private double metersPerPixel = 900_000_000.0; // initial scale: 900 million meters per pixel
   private final double initialMetersPerPixel = metersPerPixel;
   private double offsetX = 0.0, offsetY = 0.0;   // pan (pixels)
 
@@ -49,6 +49,8 @@ public class PrimaryController {
   private static final int MAX_TRAIL_POINTS = 10000;
 
   private Circle sunCircle; // track the Sun node
+
+  private final Map<CelestialBody, Double> initialRadii = new HashMap<>();
 
   private static final long HOURS_PER_DAY = 24;
   private static final long HOURS_PER_WEEK = HOURS_PER_DAY * 7;
@@ -96,6 +98,11 @@ public class PrimaryController {
   // Draw body + append trail on the single canvas
   private void drawBody(CelestialBody body) {
     Circle bodyGraphic = body.graphic;
+
+    // Store initial radius if not already stored
+    if (!initialRadii.containsKey(body)) {
+      initialRadii.put(body, bodyGraphic.getRadius());
+    }
 
     double screenX = worldToScreenX(body.physicsState.getPosition().getX());
     double screenY = worldToScreenY(body.physicsState.getPosition().getY());
@@ -228,7 +235,7 @@ public class PrimaryController {
 
     // Optional: keep apparent size roughly stable as you zoom
     double zoomRatio = metersPerPixel / initialMetersPerPixel;
-    double scaledRadius = 25 / Math.pow(zoomRatio, 0.25); // gentle scaling
+    double scaledRadius = 25 / Math.pow(zoomRatio, 0.55); // gentle scaling
     double clamped = Math.max(6, Math.min(50, scaledRadius));
     sunCircle.setRadius(clamped);
   }
@@ -236,7 +243,9 @@ public class PrimaryController {
   // Zoom (wheel) and Pan (drag)
   private void initCameraControls() {
     simulatorPane.setOnScroll(e -> {
-      double factor = (e.getDeltaY() > 0) ? 1/1.2 : 1.2;
+      // slower zoom: use a smaller base (closer to 1). Increase zoomBase to speed up, decrease to slow.
+      double zoomBase = 1.02; 
+      double factor = (e.getDeltaY() > 0) ? 1.0 / zoomBase : zoomBase;
       zoomAt(e.getX(), e.getY(), factor);
       updateSunPositionAndScale();
       requestRedrawAll();
@@ -304,6 +313,12 @@ public class PrimaryController {
     double screenY = worldToScreenY(body.physicsState.getPosition().getY());
     body.graphic.setCenterX(screenX);
     body.graphic.setCenterY(screenY);
+
+    // Scale radius based on zoom, similar to sun
+    double zoomRatio = metersPerPixel / initialMetersPerPixel;
+    double scaledRadius = initialRadii.get(body) / Math.pow(zoomRatio, 0.25);
+    double clamped = Math.max(1, Math.min(100, scaledRadius)); // adjust min/max as needed
+    body.graphic.setRadius(clamped);
   }
 
   private double worldToScreenX(double worldX) { return simulatorPaneCenterX + (worldX / metersPerPixel) + offsetX; }
