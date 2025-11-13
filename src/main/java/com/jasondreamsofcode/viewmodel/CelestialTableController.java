@@ -10,63 +10,87 @@ import com.jasondreamsofcode.model.CelestialBody;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ColorPicker;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Pagination;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.cell.CheckBoxTableCell;
 import javafx.scene.control.cell.TextFieldTableCell;
+import javafx.scene.paint.Color;
 import javafx.util.Callback;
 import javafx.util.converter.DoubleStringConverter;
 
 public class CelestialTableController {
     @FXML private TableView<CelestialBody> celestialTable;
+    @FXML private TableColumn<CelestialBody, Boolean> includeInCalcColumn;
+    @FXML private TableColumn<CelestialBody, Boolean> shouldRenderColumn;
+    @FXML private TableColumn<CelestialBody, Color> colorColumn;
     @FXML private TableColumn<CelestialBody, String> nameColumn;
     @FXML private TableColumn<CelestialBody, Double> massColumn;
-    @FXML private TableColumn<CelestialBody, Double> distanceColumn;
-    @FXML private TableColumn<CelestialBody, String> positionColumn;
-    @FXML private TableColumn<CelestialBody, Double> velocityColumn;
     @FXML private Pagination pagination;
 
     private final Dialog<Map<String, Object>> addBodyDialog = new Dialog<>();
 
     @FXML
     private void initialize() throws IOException {
+      celestialTable.setEditable(true);
       nameColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
+      System.out.println("Style of nameColumn: " + nameColumn.getStyle());
       massColumn.setCellValueFactory(cellData -> cellData.getValue().massProperty().asObject());
-      distanceColumn.setCellValueFactory(cellData -> cellData.getValue().distanceProperty().asObject());
-      positionColumn.setCellValueFactory(cellData -> cellData.getValue().positionProperty());
-      velocityColumn.setCellValueFactory(cellData -> cellData.getValue().velocityProperty().asObject());
+      includeInCalcColumn.setCellValueFactory(cd -> cd.getValue().includeInCalcProperty());
+      includeInCalcColumn.setCellFactory(CheckBoxTableCell.forTableColumn(includeInCalcColumn));
+      shouldRenderColumn.setCellValueFactory(cd -> cd.getValue().shouldRenderProperty());
+      shouldRenderColumn.setCellFactory(CheckBoxTableCell.forTableColumn(shouldRenderColumn));
+      colorColumn.setCellValueFactory(cd -> cd.getValue().colorProperty());
+      colorColumn.setCellFactory(col -> new TableCell<CelestialBody, Color>() {
+        private final ColorPicker picker = new ColorPicker();
 
-        // Making mass column editable
-        massColumn.setCellFactory(TextFieldTableCell.forTableColumn(new DoubleStringConverter()));
-        massColumn.setOnEditCommit(event -> {
-            CelestialBody body = event.getRowValue();
-            body.setMass(event.getNewValue());
-        });
+        {
+          picker.setStyle("-fx-color-label-visible: false ;"); // hide the label
+          picker.setMaxWidth(Double.MAX_VALUE);
+          picker.setOnAction(e -> {
+            CelestialBody b = getTableView().getItems().get(getIndex());
+            if (b != null) b.setColor(picker.getValue());
+          });
+        }
 
-        // Formatting for double columns to match column width
-        Callback<TableColumn<CelestialBody, Double>, TableCell<CelestialBody, Double>> formatFactory = col -> new TableCell<>() {
-            @Override
-            protected void updateItem(Double value, boolean empty) {
-                super.updateItem(value, empty);
-                if (empty || value == null) {
-                    setText(null);
-                } else {
-                    // Format based on column width
-                    setText(String.format("%." + (getWidth() > 100 ? 2 : 1) + "e", value));
-                }
-            }
-        };
-        massColumn.setCellFactory(formatFactory);
-        distanceColumn.setCellFactory(formatFactory);
-        velocityColumn.setCellFactory(formatFactory);
+        @Override
+        protected void updateItem(Color value, boolean empty) {
+          super.updateItem(value, empty);
+          if (empty) {
+            setGraphic(null);
+          } else {
+            picker.setValue(value != null ? value : Color.WHITE);
+            setGraphic(picker);
+          }
+        }
+      });
 
-        celestialTable.setItems(App.getSimulator().bodies);
+      // Mass editable (note: you overwrite this below if you also set a formatter)
+      massColumn.setCellFactory(TextFieldTableCell.forTableColumn(new DoubleStringConverter()));
+      massColumn.setOnEditCommit(event -> {
+          CelestialBody body = event.getRowValue();
+          body.setMass(event.getNewValue());
+      });
 
-
-        initAddBodyDialog();
-
+      // Formatting for double columns to match column width (if you keep this, mass stops being editable)
+      Callback<TableColumn<CelestialBody, Double>, TableCell<CelestialBody, Double>> formatFactory = col -> new TableCell<>() {
+          @Override
+          protected void updateItem(Double value, boolean empty) {
+              super.updateItem(value, empty);
+              if (empty || value == null) {
+                  setText(null);
+              } else {
+                  setText(String.format("%." + (getWidth() > 100 ? 2 : 1) + "e", value));
+              }
+          }
+      };
+      // massColumn.setCellFactory(formatFactory); // choose either editing or formatting
+  
+      celestialTable.setItems(App.getSimulator().bodies);
+      initAddBodyDialog();
     }
 
     // since dialog is not a visual node itself and can't created in a fxml file, 

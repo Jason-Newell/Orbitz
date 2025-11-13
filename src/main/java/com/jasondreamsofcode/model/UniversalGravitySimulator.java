@@ -67,7 +67,7 @@ public class UniversalGravitySimulator {
         );
 
         JSONObject bodyData = HorizonsAPIClient.parseData(result.get("result").toString());
-        System.out.println("Ephemeris for " + planet.getName() + ": " + bodyData.toString(2));
+        //System.out.println("Ephemeris for " + planet.getName() + ": " + bodyData.toString(2));
         JSONObject bodyInfo = bodyData.getJSONObject("Ephemeris Information");
         JSONObject bodySOEs = bodyData.getJSONObject("$$SOE");
         JSONObject bodyProperties = bodyData.has("GEOPHYSICAL PROPERTIES") ? 
@@ -115,7 +115,7 @@ public class UniversalGravitySimulator {
 
     if (name.contains("Sun")) this.referenceBody = newBody; // set reference body if this is the sun
     
-    System.out.println(newBody);
+    //System.out.println(newBody);
 
     this.bodies.add(newBody);
   }
@@ -196,19 +196,22 @@ public class UniversalGravitySimulator {
 
   // Velocity Verlet integration method
   private void stepVelocityVerlet(double dt) {
-    int bodyCount = bodies.size();
+    List<CelestialBody> includedBodies = this.getIncludedBodies();
+    int bodyCount = includedBodies.size();
     Vector3D[] pos = new Vector3D[bodyCount];
     Vector3D[] vel = new Vector3D[bodyCount];
 
     // get current position and velocity for all bodies
     for (int i = 0; i < bodyCount; i++) {
-      pos[i] = bodies.get(i).physicsState.getPosition();
-      vel[i] = bodies.get(i).physicsState.getVelocity();
+      CelestialBody b = includedBodies.get(i);
+    
+      pos[i] = b.physicsState.getPosition();
+      vel[i] = b.physicsState.getVelocity();
     }
 
     Vector3D[] acc = computeAccelerations(pos); // get current accelerations
     
-    // set up arrays for new positions and half-step velocities
+    // set up arrays for new positions and half-step velocities 
     Vector3D[] newPos = new Vector3D[bodyCount];
     Vector3D[] halfVel = new Vector3D[bodyCount];
 
@@ -224,8 +227,9 @@ public class UniversalGravitySimulator {
 
     // update bodies with new positions and velocities
     for (int i = 0; i < bodyCount; i++) {
-      CelestialBody b = bodies.get(i);
+      CelestialBody b = includedBodies.get(i);
       Vector3D vNext = halfVel[i].add(newAcc[i].multiply(0.5 * dt));
+
       b.physicsState.setPosition(newPos[i]);
       b.physicsState.setVelocity(vNext);
 
@@ -235,6 +239,7 @@ public class UniversalGravitySimulator {
 
   // RK4 integration method
   private void stepRK4(double dt) {
+    // TODO: update method to skip bodies not included in calculations
     int n = bodies.size();
     Vector3D[] p = new Vector3D[n];
     Vector3D[] v = new Vector3D[n];
@@ -309,7 +314,8 @@ public class UniversalGravitySimulator {
 
   // computes accelerations for all bodies given a positions array 
   private Vector3D[] computeAccelerations(Vector3D[] positions) {
-    int bodyCount = bodies.size(); // couldn't resist the pun
+    List<CelestialBody> includedBodies = getIncludedBodies();
+    int bodyCount = includedBodies.size();
     Vector3D[] accelArr = new Vector3D[bodyCount];
 
     for (int i = 0; i < bodyCount; i++) {
@@ -319,8 +325,9 @@ public class UniversalGravitySimulator {
       Vector3D ai = accelArr[i];
       
       for (int j = 0; j < bodyCount; j++) {
+        CelestialBody body = includedBodies.get(j);
         if (i == j) continue; // don't compute against itself
-        CelestialBody body = bodies.get(j); 
+        
         Vector3D delta = positions[j].subtract(pi);
         double r = delta.magnitude();
         if (r == 0) continue;
@@ -358,6 +365,16 @@ public class UniversalGravitySimulator {
 
     return ke + pe;
 }
+
+private List<CelestialBody> getIncludedBodies() {
+    List<CelestialBody> includedBodies = new ArrayList<>();
+    for (CelestialBody body : bodies) {
+        if (body.isIncludeInCalc()) {
+            includedBodies.add(body);
+        }
+    }
+    return includedBodies;
+  }
 
   public void addStepListener(AfterStepListener listener) {
     this.stepListeners.add(listener);

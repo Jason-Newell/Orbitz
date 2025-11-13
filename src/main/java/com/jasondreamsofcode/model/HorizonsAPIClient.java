@@ -48,7 +48,6 @@ public class HorizonsAPIClient {
     // Build the full URL using URI to avoid the deprecated URL(String) constructor
     URI uri = new URI(BASE_URL + params);
     URL url = uri.toURL();
-    System.out.println("URL:" + url.toString());
     HttpURLConnection connection = (HttpURLConnection) url.openConnection();
       connection.setRequestMethod("GET");
       connection.setRequestProperty("Accept", "application/json");
@@ -93,30 +92,30 @@ public class HorizonsAPIClient {
         line = line.trim();
 
         if (line.startsWith("GEOPHYSICAL PROPERTIES")) {
-          System.out.println("Found GEOPHYSICAL PROPERTIES");
+          //System.out.println("Found GEOPHYSICAL PROPERTIES");
             inGeophysicalProperties = true;
             continue;
         }
         else if (line.startsWith("PHYSICAL DATA") || line.startsWith("PHYSICAL PROPERTIES")) {
-          System.out.println("Found PHYSICAL DATA");
+          //System.out.println("Found PHYSICAL DATA");
             inGeophysicalProperties = false;
             inPhysicalData = true;
             continue;
         } else if (line.startsWith("HELIOCENTRIC ORBIT CHARACTERISTICS")) {
-          System.out.println("Found HELIOCENTRIC ORBIT CHARACTERISTICS");
+          //System.out.println("Found HELIOCENTRIC ORBIT CHARACTERISTICS");
             inGeophysicalProperties = false;
             inPhysicalData = false;
             inHeliocentricOrbit = true;
             continue;
         } else if (line.startsWith("Ephemeris")) {
-          System.out.println("Found Ephemeris Information");
+          //System.out.println("Found Ephemeris Information");
             inHeliocentricOrbit = false;
             inGeophysicalProperties = false;
             inPhysicalData = false;
             inEphemerisInfo = true;
             continue;
         } else if (line.startsWith("$$SOE")) {
-          System.out.println("Found Vector Data");
+          //System.out.println("Found Vector Data");
             inEphemerisInfo = false;
             inHeliocentricOrbit = false;
             inGeophysicalProperties = false;

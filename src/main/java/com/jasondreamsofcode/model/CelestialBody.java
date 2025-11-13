@@ -1,7 +1,11 @@
 package com.jasondreamsofcode.model;
 
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.scene.paint.Color;
@@ -17,6 +21,11 @@ public class CelestialBody {
   private final DoubleProperty distance;
   private final DoubleProperty velocity;
 
+  // new toggles + color
+  private final BooleanProperty includeInCalc = new SimpleBooleanProperty(true);
+  private final BooleanProperty shouldRender = new SimpleBooleanProperty(true);
+  private final ObjectProperty<Color> color;
+
   // non-observable properties
   public PhysicsState physicsState;
   public Circle graphic;
@@ -28,11 +37,14 @@ public class CelestialBody {
     this.graphic = new Circle(-100, -100, graphicRadius, graphicColor); 
     instanceCount++;
 
-    // Initialize observable properties based on Vector3D data
+    // init observable properties based on Vector3D data
     this.position = new SimpleStringProperty(positionVector.asCoordinates());
     this.velocity = new SimpleDoubleProperty(velocityVector.magnitude());
     this.distance = new SimpleDoubleProperty(positionVector.magnitude());
 
+    // init color property and keep circle fill in sync
+    this.color = new SimpleObjectProperty<>(graphicColor);
+    this.color.addListener((obs, oldC, newC) -> this.graphic.setFill(newC));
   }
 
   // convenience ctors
@@ -61,41 +73,46 @@ public class CelestialBody {
     this("CB_" + instanceCount, mass, graphicRadius, graphicColor, positionVector, velocityVector);
   }
 
-  // getters and setters 
+  // property accessors
   public StringProperty nameProperty() { return name; }
   public DoubleProperty massProperty() { return mass; }
   public StringProperty positionProperty() { return position; }
   public DoubleProperty velocityProperty() { return velocity; }
   public DoubleProperty distanceProperty() { return distance; }
-
+  public BooleanProperty includeInCalcProperty() { return includeInCalc; }
+  public BooleanProperty shouldRenderProperty() { return shouldRender; }
+  public ObjectProperty<Color> colorProperty() { return color; }
+  
+  // getters
   public String getName() { return name.get(); }
   public double getMass() { return mass.get(); }
   public String getPosition() { return position.get(); }
   public double getVelocity() { return velocity.get(); }
   public double getDistance() { return distance.get(); }
-
+  public Color getColor() { return color.get(); }
+  public boolean isIncludeInCalc() { return includeInCalc.get(); }
+  public boolean isShouldRender() { return shouldRender.get(); }
   
-  public void setColor(Color color) { this.graphic.setFill(color); }
-  public void setRadius(double radius) { this.graphic.setRadius(radius); }
+  // setters
+  public void setRadius(double radius) { graphic.setRadius(radius); }
   public void setName(String name) { this.name.set(name); }
   public void setMass(double mass) { this.mass.set(mass); }
+  public void setColor(Color c) { this.color.set(c); }
+  public void setIncludeInCalc(boolean value) { includeInCalc.set(value); }
+  public void setShouldRender(boolean value) { shouldRender.set(value); }
   
   public void setPosition(Vector3D positionVector) { 
     this.physicsState.setPosition(positionVector);
     this.position.set(positionVector.asCoordinates());
   }
-
   public void setVelocity(Vector3D velocityVector) {
     this.physicsState.setVelocity(velocityVector);
     this.velocity.set(velocityVector.magnitude());
   }
-
   public void setDistance(Vector3D positionVector) {
     this.physicsState.setPosition(positionVector);
     this.distance.set(positionVector.magnitude());
   }
-
-  
 
   @Override
   public String toString() {

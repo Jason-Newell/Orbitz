@@ -10,11 +10,11 @@
 <VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" fx:controller="com.jasondreamsofcode.viewmodel.CelestialTableController">
     <TableView fx:id="celestialTable">
         <columns>
-            <TableColumn text="Name" fx:id="nameColumn" />
-            <TableColumn text="Mass (kg)" fx:id="massColumn" />
-            <TableColumn text="Distance (m)" fx:id="distanceColumn" />
-            <TableColumn text="Position" fx:id="positionColumn" />
-            <TableColumn text="Velocity (m/s)" fx:id="velocityColumn" />
+          <TableColumn text="Include" fx:id="includeInCalcColumn" />
+          <TableColumn text="Render" fx:id="shouldRenderColumn" />
+          <TableColumn text="Color" fx:id="colorColumn" />
+          <TableColumn text="Name" fx:id="nameColumn" />
+          <TableColumn text="Mass (kg)" fx:id="massColumn" />
         </columns>
     </TableView>
 

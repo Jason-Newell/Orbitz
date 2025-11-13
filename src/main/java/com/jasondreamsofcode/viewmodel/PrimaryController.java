@@ -99,6 +99,13 @@ public class PrimaryController {
   private void drawBody(CelestialBody body) {
     Circle bodyGraphic = body.graphic;
 
+    if (!body.isShouldRender()) {
+      bodyGraphic.setVisible(false);
+      return;
+    }
+
+    bodyGraphic.setVisible(true);
+
     // Store initial radius if not already stored
     if (!initialRadii.containsKey(body)) {
       initialRadii.put(body, bodyGraphic.getRadius());
@@ -178,6 +185,11 @@ public class PrimaryController {
       requestRedrawAll();
     });
 
+    // populate radius map for existing bodies
+    for (CelestialBody body : simulator.bodies) {
+      initialRadii.put(body, body.graphic.getRadius());
+    }
+
     initCanvas(); // must come before adding the Sun so trails are behind
     initSun();
     initCameraControls();
@@ -185,6 +197,7 @@ public class PrimaryController {
   }
 
   private void initCanvas() {
+    // set up trail canvas
     trailCanvas = new Canvas(Math.max(1, simulatorPane.getWidth()), Math.max(1, simulatorPane.getHeight()));
     trailGc = trailCanvas.getGraphicsContext2D();
     trailGc.setLineWidth(1.0);
@@ -309,6 +322,11 @@ public class PrimaryController {
   }
 
   private void positionBodyNodeOnly(CelestialBody body) {
+    // find out if body should be rendered
+    boolean shouldRender = body.isShouldRender();
+    body.graphic.setVisible(shouldRender);
+    if (!shouldRender) return;
+
     double screenX = worldToScreenX(body.physicsState.getPosition().getX());
     double screenY = worldToScreenY(body.physicsState.getPosition().getY());
     body.graphic.setCenterX(screenX);
@@ -349,6 +367,15 @@ public class PrimaryController {
   public void initialize() {
     initSimulator();
     stopSimBtn.setDisable(true);
+
+    /* future use in a info sub-pane.won't be using columns though. just putting here because
+       we deleted distance, position, velocity columns from table view
+    nameColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
+    massColumn.setCellValueFactory(cellData -> cellData.getValue().massProperty().asObject());
+    distanceColumn.setCellValueFactory(cellData -> cellData.getValue().distanceProperty().asObject());
+    positionColumn.setCellValueFactory(cellData -> cellData.getValue().positionProperty());
+    velocityColumn.setCellValueFactory(cellData -> cellData.getValue().velocityProperty().asObject());
+    */
   }
 }
 
