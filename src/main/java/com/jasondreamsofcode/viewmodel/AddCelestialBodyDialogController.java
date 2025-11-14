@@ -60,7 +60,7 @@ public class AddCelestialBodyDialogController {
         values.put("velocityY", Double.valueOf(velocityFieldY.getText()));
         values.put("velocityZ", Double.valueOf(velocityFieldZ.getText()));
     } catch (NumberFormatException e) {
-        e.printStackTrace(); // Or show an error to the user
+        e.printStackTrace(); 
     }
     return values;
   }

@@ -10,12 +10,15 @@ import com.jasondreamsofcode.model.CelestialBody;
 import com.jasondreamsofcode.model.UniversalGravitySimulator;
 import com.jasondreamsofcode.model.Vector3D;
 
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.Paint;
@@ -27,6 +30,10 @@ import javafx.scene.text.Text;
 
 public class PrimaryController {
   @FXML private Pane simulatorPane;
+  @FXML private StackPane simulatorWrapper;
+  @FXML private HBox mainHBox;
+  // Inject the included controller via fx:id + "Controller"
+  @FXML private CelestialTableController celestialTableViewController;
   @FXML private TextField nameInput, massInput,
                           positionInputX, positionInputY, positionInputZ,
                           velocityInputX, velocityInputY, velocityInputZ;
@@ -165,11 +172,13 @@ public class PrimaryController {
 
   @FXML
   public void startSimulation() {
+    System.out.println("From start btn 1: " + this.simulatorPaneCenterX + ", " + this.simulatorPaneCenterY);
     simulator.resetElapsedTime();
     updateElapsedTimeDisplay();
     simulator.start();
     startSimBtn.setDisable(true);
     stopSimBtn.setDisable(false);
+    System.out.println("From start btn 2: " + this.simulatorPaneCenterX + ", " + this.simulatorPaneCenterY);
   }
 
   private void initSimulator() {
@@ -194,9 +203,29 @@ public class PrimaryController {
     initSun();
     initCameraControls();
     updateElapsedTimeDisplay();
+  
+    
+   
+    Platform.runLater(new Runnable() {
+      @Override
+      public void run() {
+        // init pane center values
+        simulatorPaneCenterX = simulatorPane.getWidth() / 2.0;
+        simulatorPaneCenterY = simulatorPane.getHeight() / 2.0;
+
+        // draw all bodies to the screen for the first time
+        for (CelestialBody body : simulator.bodies) {
+          if (body.isShouldRender()) drawBody(body);
+        }
+      }
+    });
+
   }
 
   private void initCanvas() {
+    // set simulator wrapper max width to 75% of primary pane width
+    simulatorWrapper.maxWidthProperty().bind(mainHBox.widthProperty().multiply(0.75));
+
     // set up trail canvas
     trailCanvas = new Canvas(Math.max(1, simulatorPane.getWidth()), Math.max(1, simulatorPane.getHeight()));
     trailGc = trailCanvas.getGraphicsContext2D();
@@ -238,6 +267,13 @@ public class PrimaryController {
     });
 
     updateSunPositionAndScale();
+  }
+
+  private void initClip() {
+    Rectangle clipRect = new Rectangle();
+    clipRect.widthProperty().bind(simulatorWrapper.widthProperty());
+    clipRect.heightProperty().bind(simulatorWrapper.heightProperty());
+    simulatorPane.setClip(clipRect);
   }
 
   // Reposition (world origin) + optional scale with zoom
@@ -365,8 +401,12 @@ public class PrimaryController {
   }
 
   public void initialize() {
+    initClip();
     initSimulator();
     stopSimBtn.setDisable(true);
+
+    // Provide mainHBox to the included controller
+    celestialTableViewController.setMainHBox(mainHBox);
 
     /* future use in a info sub-pane.won't be using columns though. just putting here because
        we deleted distance, position, velocity columns from table view

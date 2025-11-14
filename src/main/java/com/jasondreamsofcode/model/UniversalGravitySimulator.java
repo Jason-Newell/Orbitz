@@ -82,7 +82,7 @@ public class UniversalGravitySimulator {
         }
 
         JSONObject bodyPhysics = bodySOEs.getJSONObject(firstSOEKey);
-        String name = bodyInfo.getString("Target body name").trim();
+        String name = bodyInfo.getString("Target body name").split("\\(")[0].trim();
         Double gm = bodyProperties.has("GM, km^3/s^2") ? bodyProperties.getDouble("GM, km^3/s^2") * 1e9 : bodyProperties.getDouble("GM (km^3/s^2)") * 1e9;
         Double mass = gm / UniversalGravitySimulator.GRAVITATIONAL_CONSTANT;
 
