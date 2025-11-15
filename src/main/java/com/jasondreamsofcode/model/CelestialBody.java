@@ -20,8 +20,6 @@ public class CelestialBody {
   private final StringProperty position;
   private final DoubleProperty distance;
   private final DoubleProperty velocity;
-
-  // new toggles + color
   private final BooleanProperty includeInCalc = new SimpleBooleanProperty(true);
   private final BooleanProperty shouldRender = new SimpleBooleanProperty(true);
   private final ObjectProperty<Color> color;
@@ -104,6 +102,7 @@ public class CelestialBody {
   public void setPosition(Vector3D positionVector) { 
     this.physicsState.setPosition(positionVector);
     this.position.set(positionVector.asCoordinates());
+    this.distance.set(positionVector.magnitude());
   }
   public void setVelocity(Vector3D velocityVector) {
     this.physicsState.setVelocity(velocityVector);

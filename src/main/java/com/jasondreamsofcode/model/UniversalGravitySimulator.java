@@ -166,7 +166,7 @@ public class UniversalGravitySimulator {
             step(deltaTime);
 
             // log energy to see how well it's conserved
-            if (stepCount % 100 == 0) { System.out.println("Energy: " + computeTotalEnergy());}
+            if (stepCount % 10000 == 0) { System.out.println("Energy: " + computeTotalEnergy());}
           }
         }
         lastStepTime = now;
@@ -230,8 +230,8 @@ public class UniversalGravitySimulator {
       CelestialBody b = includedBodies.get(i);
       Vector3D vNext = halfVel[i].add(newAcc[i].multiply(0.5 * dt));
 
-      b.physicsState.setPosition(newPos[i]);
-      b.physicsState.setVelocity(vNext);
+      b.setPosition(newPos[i]);
+      b.setVelocity(vNext);
 
       for (AfterBodyCalculationListener listener : calculationListeners) listener.afterBodyCalculation(b);
     }
@@ -305,8 +305,8 @@ public class UniversalGravitySimulator {
         .add(k3v[i].multiply(dt / 3.0))
         .add(k4v[i].multiply(dt / 6.0));
 
-      b.physicsState.setPosition(newP);
-      b.physicsState.setVelocity(newV);
+      b.setPosition(newP);
+      b.setVelocity(newV);
 
       for (AfterBodyCalculationListener listener : calculationListeners) listener.afterBodyCalculation(b);
     }
