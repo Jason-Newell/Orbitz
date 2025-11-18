@@ -7,6 +7,7 @@ import java.util.Map;
 
 import com.jasondreamsofcode.App;
 import com.jasondreamsofcode.model.CelestialBody;
+import com.jasondreamsofcode.model.CelestialBodyTrail;
 import com.jasondreamsofcode.model.UniversalGravitySimulator;
 import com.jasondreamsofcode.model.Vector3D;
 
@@ -28,13 +29,11 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.Polyline;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
-import javafx.scene.transform.Affine;
 
 public class PrimaryController {
   @FXML private Pane simulatorPane;
   @FXML private StackPane simulatorWrapper;
   @FXML private HBox mainHBox;
-  // Inject the included controller via fx:id + "Controller"
   @FXML private CelestialTableController celestialTableViewController;
   @FXML private TextField nameInput, massInput,
                           positionInputX, positionInputY, positionInputZ,
@@ -55,27 +54,7 @@ public class PrimaryController {
   // celestrial body trails
   private Canvas trailCanvas;
   private GraphicsContext trailGc;
-
-  private final Map<CelestialBody, Deque<double[]>> trailWorldPts = new HashMap<>();
-  private final Map<CelestialBody, Integer> trailLen = new HashMap<>();
-
-  /* remove while testing
-  private final Map<CelestialBody, Deque<Vector3D>> trails = new HashMap<>();         // a trail is a deque of world-space points
-  private final Map<CelestialBody, Deque<Double>> trailSegMeters = new HashMap<>();   // to track lengths of segments in meters
-  */
-  private final Map<CelestialBody, Double> trailLenMeters = new HashMap<>();          // total length of trail in meters
-  
-  private final Map<CelestialBody, Polyline> trailPolylines = new HashMap<>();        // a polyline connecting the screen-space points from the trails deque
-  
-  private static final int MAX_TRAIL_POINTS = 10000;  // hard limit to prevent runaway memory usage
-  private static final double MIN_RENDER_DISTANCE_PX = 5.0 ;// minimum distance in pixels to render a body or trail segment
-  private double trailOpacity = 0.5;
-
-  // attempting to use transforms on trails to improve performance
-  private final Map<CelestialBody, Affine> trailTransforms = new HashMap<>();
-  private double lastMetersPerPixel = metersPerPixel;
-  private double lastOffsetX = offsetX;
-  private double lastOffsetY = offsetY;
+  private final Map<CelestialBody, CelestialBodyTrail> bodyTrails = new HashMap<>();
   
   private Circle sunCircle; // track the Sun node
   private final Map<CelestialBody, Double> initialRadii = new HashMap<>(); // initial graphic radii of bodies for scaling
@@ -153,114 +132,29 @@ public class PrimaryController {
     bodyGraphic.setCenterY(screenY);
     updateElapsedTimeDisplay(); // TODO: move out drawBody(). should be called once per sim step, not per body
 
-    // Trail using Polyline (retained mode)
+    // render body trail
     if (withinBounds) {
       Vector3D worldPos = body.physicsState.getPosition();
-      //Deque<Vector3D> dq = trails.computeIfAbsent(body, k -> new ArrayDeque<>());
-      Deque<double[]> dq = trailWorldPts.computeIfAbsent(body, k -> new ArrayDeque<>());
-      //Vector3D prevWorld = dq.peekLast();
-      double[] prevWorldPos = dq.peekLast();
-      double[] screenDiff = new double[] {0, 0, 0};
-      double minStep = MIN_RENDER_DISTANCE_PX;
+      double r = body.getDistance();
+      double targetLen = metersToPixels(Math.PI *r);
+      CelestialBodyTrail trail = bodyTrails.computeIfAbsent(body, k -> {
+        CelestialBodyTrail newTrail = new CelestialBodyTrail();
+        Paint trailColor = body.graphic.getFill();
 
-      // calculate screen space difference from last point
-      if (prevWorldPos != null) {
-        double diffX = Math.abs(metersToPixel(worldPos.getX() - prevWorldPos[0]));
-        double diffY = Math.abs(metersToPixel(worldPos.getY() - prevWorldPos[1]));
-       //double diffZ = metersToPixel(worldPos.getZ() - prevWorld.getZ()); /* keep for future 3D implementation */
-        screenDiff = new double[] {diffX, diffY, 0};
-      }
-
-      // only add point if moved enough in screen space
-      if (screenDiff[0] <= minStep && screenDiff[1] <= minStep) {
-        // before exiting, make sure at least one point exists
-        if (prevWorldPos == null) dq.addLast(new double[] {worldPos.getX(), worldPos.getY(), worldPos.getZ()});
-        
-        return;
-      }
-
-      //dq.addLast(new Vector3D(worldPos.getX(), worldPos.getY(), worldPos.getZ())); // add the new world point
-      dq.addLast(new double[] {worldPos.getX(), worldPos.getY(), worldPos.getZ()}); // add the new world point
-      Polyline pl = trailPolylines.computeIfAbsent(body, k -> {
-        Polyline np = new Polyline();
-        np.setStrokeWidth(1.0);
-        Paint fill = bodyGraphic.getFill();
-        if (fill instanceof Color) {
-          Color c = (Color) fill;
-          np.setStroke(Color.color(c.getRed(), c.getGreen(), c.getBlue(), trailOpacity));
-        } else {
-          np.setStroke(Color.gray(0.7, 0.8));
+        newTrail.setStrokeFrom(trailColor, 0.5);
+   
+        if (!simulatorPane.getChildren().contains(newTrail.getPolyline())) {
+          simulatorPane.getChildren().add(1, newTrail.getPolyline()); // add behind bodies but above canvas
         }
-        np.setMouseTransparent(true);
-        simulatorPane.getChildren().add(0, np);
-        return np;
+
+        return newTrail;
       });
-
-      // Append new screen point
-      pl.getPoints().addAll(screenX, screenY);
-
-      // Update world-length bookkeeping (meters)
-      /*
-      Deque<Double> segs = trailSegMeters.computeIfAbsent(body, k -> new ArrayDeque<>());
-      double totalLen = trailLenMeters.getOrDefault(body, 0.0);
-      if (prevWorld != null) {
-        double dx = worldPos.getX() - prevWorld.getX();
-        double dy = worldPos.getY() - prevWorld.getY();
-        double dz = worldPos.getZ() - prevWorld.getZ();
-        double seg = Math.sqrt(dx*dx + dy*dy + dz*dz);
-        segs.addLast(seg);
-        totalLen += seg;
+      
+      trail.append(worldPos, screenX, screenY, targetLen);
+      
+      if ("Neptune".equals(body.getName())) {
+        System.out.println("Neptune trail len: " + trail.getTotalLengthPixels() + " / " + targetLen + " pixels, points: " + trail.getWorldPoints().size() + ", graphic screenXY: (" + screenX + ", " + screenY + ")");
       }
-      */
-
-      // update trail length in pixels
-      //int totalLen = trailLen.getOrDefault(body, 0);
-      double totalLen = trailLenMeters.getOrDefault(body, 0.0);
-      //int distancePixels = 0;
-      double distancePixels = 0;
-      if (prevWorldPos != null) {
-        //double dx = screenX - worldToScreenX(prevWorldPos[0]);
-        //double dy = screenY - worldToScreenY(prevWorldPos[1]);
-        //double dz = 0; // keep for future 3D implementation
-        //int distancePixels = (int) Math.sqrt(dx*dx + dy*dy);
-        //distancePixels = (int) Math.sqrt(screenDiff[0]*screenDiff[0] + screenDiff[1]*screenDiff[1]);
-        distancePixels = Math.sqrt(screenDiff[0]*screenDiff[0] + screenDiff[1]*screenDiff[1]);
-        totalLen += distancePixels;
-      }
-
-      // Target: half-circumference (meters). For circle: π·r
-      double r = body.getDistance();  // distance to origin in meters
-      //int targetLen = (int) metersToPixel(Math.PI * r); // arc length of half circumference in pixels
-      double targetLen = metersToPixel(Math.PI * r); // arc length of half circumference in pixels
-
-      // enforce by pixel length
-      //while (totalLen > targetLen && !segs.isEmpty() && dq.size() >= 2) {
-      while (totalLen > targetLen && dq.size() >= 2) {
-        dq.removeFirst();  // drop oldest world point
-        totalLen -= distancePixels; // shrink total length
-        if (pl.getPoints().size() >= 2) {
-          pl.getPoints().remove(0, 2);  // drop oldest screen (x,y)
-        }
-      }
-      trailLenMeters.put(body, totalLen);
-      //trailLen.put(body, totalLen);
-      if ("Jupiter".equals(body.getName())) {
-        System.out.println("Jupiter trail len: " + totalLen + " / " + targetLen + " pixels, points: " + dq.size() + ", graphic screenXY: (" + screenX + ", " + screenY + ")");
-      }
-
-      // Optional hard safety cap
-      /*
-      if (dq.size() > MAX_TRAIL_POINTS) {
-        dq.removeFirst();
-        if (!segs.isEmpty()) {
-          totalLen -= segs.removeFirst();
-          trailLenMeters.put(body, totalLen);
-        }
-        if (pl.getPoints().size() >= 2) {
-          pl.getPoints().remove(0, 2);
-        }
-      }
-      */
     }
   }
 
@@ -289,14 +183,11 @@ public class PrimaryController {
 
     simulator.addRemoveBodyListener((CelestialBody body) -> {
       simulatorPane.getChildren().remove(body.graphic);
-      //trails.remove(body);
-      trailWorldPts.remove(body);
-      //this.trailLen.remove(body);
-      this.trailLenMeters.remove(body);
-
-      // remove polyline trail node if present
-      Polyline pl = trailPolylines.remove(body);
-      if (pl != null) simulatorPane.getChildren().remove(pl);
+      CelestialBodyTrail trail = bodyTrails.remove(body);
+      if (trail != null) {
+        trail.clear();
+        simulatorPane.getChildren().remove(trail.getPolyline());
+      }
       
       requestRedrawAll();
     });
@@ -425,69 +316,20 @@ public class PrimaryController {
     offsetY = py - simulatorPaneCenterY + (wy / metersPerPixel);
   }
 
-  private boolean cameraChanged() {
-    return (metersPerPixel != lastMetersPerPixel ||
-            offsetX != lastOffsetX ||
-            offsetY != lastOffsetY);
-  }
-  
-  private void requestRedrawAll_test() {
-    if (!cameraChanged()) return;
-
-    this.lastMetersPerPixel = this.metersPerPixel;
-    this.lastOffsetX = this.offsetX;
-    this.lastOffsetY = this.offsetY;
-
-    this.trailPolylines.entrySet().forEach(entry -> {
-      CelestialBody b = entry.getKey();
-      Polyline pl = entry.getValue();
-      Affine tx = trailTransforms.computeIfAbsent(b, k -> new Affine());
-      double scale = initialMetersPerPixel / metersPerPixel;
-
-      tx.setToTransform(1.0, 0.0, 0.0, 0.0, 1.0, 0.0);  // reset
-      tx.appendTranslation(this.offsetX, this.offsetY);
-      tx.appendScale(scale, scale, this.simulatorPaneCenterX, this.simulatorPaneCenterY);
-      pl.getTransforms().setAll(tx);
-
-      simulator.bodies.forEach(this::positionBodyNodeOnly);
-    });
-
-  }
-    
-  
-  // Redraw all trails and reposition bodies (used after zoom/pan/resize)
+  // redraw all trails and reposition bodies (used after zoom/pan/resize)
   private void requestRedrawAll() {
     if (trailCanvas != null) {
       trailGc.clearRect(0, 0, trailCanvas.getWidth(), trailCanvas.getHeight());
     }
 
-    // Rebuild polylines from world points for current camera
-    //for (Map.Entry<CelestialBody, Deque<Vector3D>> entry : trails.entrySet()) {
-    for (Map.Entry<CelestialBody, Deque<double[]>> entry : trailWorldPts.entrySet()) {
-      CelestialBody body = entry.getKey();
-      //Deque<Vector3D> dq = entry.getValue();
-      Deque<double[]> dq = entry.getValue();
-      Polyline pl = trailPolylines.get(body);
-      if (pl == null) continue;
-
-      var pts = pl.getPoints();
-      pts.clear();
-      //for (Vector3D p : dq) {
-      for (double[] p : dq) {
-        //pts.add(worldToScreenX(p.getX()));
-        //pts.add(worldToScreenY(p.getY()));
-        pts.add(worldToScreenX(p[0]));
-        pts.add(worldToScreenY(p[1]));
+    // rebuild polylines from world points for current camera
+    bodyTrails.values().forEach(trail -> {
+      trail.rebuildPolyline(this::worldToScreenX, this::worldToScreenY);
+   
+      if (!simulatorPane.getChildren().contains(trail.getPolyline())) {
+        simulatorPane.getChildren().add(1, trail.getPolyline()); // add behind bodies but above canvas
       }
-      // keep stroke color in sync if body color changed
-      Paint fill = body.graphic.getFill();
-      if (fill instanceof Color) {
-        Color c = (Color) fill;
-        pl.setStroke(Color.color(c.getRed(), c.getGreen(), c.getBlue(), trailOpacity));
-      } else {
-        pl.setStroke(Color.gray(0.7, 0.8));
-      }
-    }
+    });
 
     if (simulator != null && simulator.bodies != null) {
       simulator.bodies.forEach(this::positionBodyNodeOnly);
@@ -516,8 +358,7 @@ public class PrimaryController {
   private double worldToScreenY(double worldY) { return simulatorPaneCenterY - (worldY / metersPerPixel) + offsetY; }
   private double screenToWorldX(double screenX) { return (screenX - simulatorPaneCenterX - offsetX) * metersPerPixel; }
   private double screenToWorldY(double screenY) { return (simulatorPaneCenterY - screenY + offsetY) * metersPerPixel; }
-  private double metersToPixel(double meters) { return meters / metersPerPixel; }
-  private double minWorldStep() { return metersPerPixel * MIN_RENDER_DISTANCE_PX; }
+  private double metersToPixels(double meters) { return meters / metersPerPixel; }
   private boolean isWithinView(double screenX, double screenY) {
     return (screenX >= 0 && screenX <= simulatorPane.getWidth() &&
             screenY >= 0 && screenY <= simulatorPane.getHeight());
