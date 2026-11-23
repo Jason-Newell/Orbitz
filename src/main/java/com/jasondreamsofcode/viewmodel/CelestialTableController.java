@@ -58,7 +58,7 @@ public class CelestialTableController {
   @FXML
   private void initialize() throws IOException {
     celestialTable.setEditable(true);
-    // Removed: reference to mainHBox (not available here)
+    // removed: reference to mainHBox (not available here)
     // celestialTable.minWidthProperty().bind(mainHBox.widthProperty().multiply(0.25));
     celestialTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
  
@@ -96,7 +96,7 @@ public class CelestialTableController {
       }
     });
 
-    // mass column editable with 4 sig-fig formatted display
+    // make "mass" column editable with 4 sig-fig formatted display
     massColumn.setCellFactory(TextFieldTableCell.forTableColumn(sig4Converter));
     massColumn.setOnEditCommit(event -> {
       CelestialBody body = event.getRowValue();
@@ -108,7 +108,7 @@ public class CelestialTableController {
 
     celestialTable.setItems(App.getSimulator().bodies);
 
-    // Make non-name columns fixed to content; name column fills the rest
+    // make non-name columns fixed to content; name column fills the rest
     // - lock widths for include/render/color/mass
     // - allow name to be the only resizable/flexible column
     Platform.runLater(() -> {
@@ -165,29 +165,29 @@ public class CelestialTableController {
     }
   }
 
-  // --- Auto-sizing helpers ---
+  // --- auto-sizing helpers ---
 
   private void autoSizeColumns() {
-    // Calculate content/header widths
+    // calculate content/header widths
     double includeW = headerWidth(includeInCalcColumn) + 12; // checkbox fits; header usually wider
     double renderW  = headerWidth(shouldRenderColumn) + 12;
 
-    // ColorPicker preferred width (computed)
+    // colorPicker preferred width (computed)
     ColorPicker probe = new ColorPicker();
     double colorPickerW = probe.prefWidth(-1);
     double colorW = Math.max(headerWidth(colorColumn), colorPickerW) + 12;
 
-    // Mass column max string width with 4-sig-fig formatter across all rows
+    // mass column max string width with 4-sig-fig formatter across all rows
     double massContentW = measureMaxMassWidth();
     double massW = Math.max(headerWidth(massColumn), massContentW) + 16;
 
-    // Apply fixed widths to non-name columns
+    // apply fixed widths to non-name columns
     lockWidth(includeInCalcColumn, includeW);
     lockWidth(shouldRenderColumn, renderW);
     lockWidth(colorColumn, colorW);
     lockWidth(massColumn, massW);
 
-    // Name column fills remaining space
+    // name column fills remaining space
     nameColumn.setResizable(true);
     nameColumn.setMinWidth(headerWidth(nameColumn) + 16);
     nameColumn.setPrefWidth(nameColumn.getMinWidth());
@@ -204,7 +204,7 @@ public class CelestialTableController {
         String s = sig4Converter.toString(b.getMass());
         max = Math.max(max, textWidth(s));
     }
-    // If table is empty, ensure some reasonable width for editable cell
+    // if table is empty, ensure some reasonable width for editable cell
     if (max == 0.0) max = textWidth(sig4Converter.toString(0.0));
     return max;
   }
@@ -213,7 +213,7 @@ public class CelestialTableController {
     if (s == null) s = "";
     Text t = new Text(s);
     t.setFont(Font.getDefault());
-    // Small buffer for padding/graphics is added by caller
+    // small buffer for padding/graphics is added by caller
     return Math.ceil(t.getLayoutBounds().getWidth());
   }
 

@@ -14,7 +14,7 @@ public class UniversalGravitySimulator {
   public enum IntegrationMethod { VELOCITY_VERLET, RK4 }
 
   // constants
-  private static final double DEFAULT_TIME_SCALE_FACTOR = 500000;   // how much faster than real time the simulation runs by default
+  private static final double DEFAULT_TIME_SCALE_FACTOR = 525600;   // how much faster than real time the simulation runs by default (currently 1 minute equals 1 Earth year)
   public static final double GRAVITATIONAL_CONSTANT = 6.67430e-11;  // using Newtonian G 
   public static final double SOLAR_MASS = 1.989e30;
   // simulation listeners

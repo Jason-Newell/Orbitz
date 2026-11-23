@@ -12,8 +12,7 @@ public class SimulationSpeedController {
 
   @FXML
   public void initialize() {
-    // initialize slider to current simulator speed
-    double currentSpeed = App.getSimulator().getTimeScaleFactor();
+    // init slider and label to default speed of 1.0
     speedSlider.setValue(1.0);
     speedValueLabel.setText(String.format("%.2fx", 1.0));
 

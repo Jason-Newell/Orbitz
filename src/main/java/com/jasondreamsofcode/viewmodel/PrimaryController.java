@@ -1,7 +1,5 @@
 package com.jasondreamsofcode.viewmodel;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -26,7 +24,6 @@ import javafx.scene.paint.Paint;
 import javafx.scene.paint.RadialGradient;
 import javafx.scene.paint.Stop;
 import javafx.scene.shape.Circle;
-import javafx.scene.shape.Polyline;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
 
@@ -99,7 +96,7 @@ public class PrimaryController {
   }
 
   @FXML
-  public void updateBodyProperties(CelestialBody body, CelestialBody theSun) {
+  private void updateBodyProperties(CelestialBody body, CelestialBody theSun) {
     // hook for on-screen stats if needed
   }
 
@@ -109,6 +106,9 @@ public class PrimaryController {
 
     if (!body.isShouldRender()) {
       bodyGraphic.setVisible(false);
+      if (bodyTrails.containsKey(body)) {
+        bodyTrails.get(body).clear();
+      }
       return;
     }
 
@@ -152,9 +152,6 @@ public class PrimaryController {
       
       trail.append(worldPos, screenX, screenY, targetLen);
       
-      if ("Neptune".equals(body.getName())) {
-        System.out.println("Neptune trail len: " + trail.getTotalLengthPixels() + " / " + targetLen + " pixels, points: " + trail.getWorldPoints().size() + ", graphic screenXY: (" + screenX + ", " + screenY + ")");
-      }
     }
   }
 
@@ -167,13 +164,11 @@ public class PrimaryController {
 
   @FXML
   public void startSimulation() {
-    System.out.println("From start btn 1: " + this.simulatorPaneCenterX + ", " + this.simulatorPaneCenterY);
     simulator.resetElapsedTime();
     updateElapsedTimeDisplay();
     simulator.start();
     startSimBtn.setDisable(true);
     stopSimBtn.setDisable(false);
-    System.out.println("From start btn 2: " + this.simulatorPaneCenterX + ", " + this.simulatorPaneCenterY);
   }
 
   private void initSimulator() {
@@ -228,14 +223,14 @@ public class PrimaryController {
     trailGc.setLineWidth(1.0);
     trailGc.setStroke(Color.gray(0.7, 0.8));
 
-    // Put canvas at the back so bodies/Sun render above
+    // put canvas at the back so bodies/Sun render above
     simulatorPane.getChildren().add(0, trailCanvas);
 
     // Resize canvas with pane
     trailCanvas.widthProperty().bind(simulatorPane.widthProperty());
     trailCanvas.heightProperty().bind(simulatorPane.heightProperty());
 
-    // Redraw trails on size changes
+    // redraw trails on size changes
     simulatorPane.widthProperty().addListener((obs, ov, nv) -> requestRedrawAll());
     simulatorPane.heightProperty().addListener((obs, ov, nv) -> requestRedrawAll());
   }
@@ -252,7 +247,7 @@ public class PrimaryController {
     sunCircle.setFill(sunFill);
     simulatorPane.getChildren().add(sunCircle);
 
-    // Update pane center on resize, then reposition Sun
+    // update pane center on resize, then reposition Sun
     simulatorPane.widthProperty().addListener((observable, oldValue, newValue) -> {
       simulatorPaneCenterX = newValue.doubleValue() / 2.0;
       updateSunPositionAndScale();
@@ -272,20 +267,20 @@ public class PrimaryController {
     simulatorPane.setClip(clipRect);
   }
 
-  // Reposition (world origin) + optional scale with zoom
+  // reposition (world origin) + optional scale with zoom
   private void updateSunPositionAndScale() {
     if (sunCircle == null) return;
     sunCircle.setCenterX(worldToScreenX(0));
     sunCircle.setCenterY(worldToScreenY(0));
 
-    // Optional: keep apparent size roughly stable as you zoom
+    // keep apparent size roughly stable as you zoom
     double zoomRatio = metersPerPixel / initialMetersPerPixel;
     double scaledRadius = 25 / Math.pow(zoomRatio, 0.55); // gentle scaling
     double clamped = Math.max(6, Math.min(50, scaledRadius));
     sunCircle.setRadius(clamped);
   }
 
-  // Zoom (wheel) and Pan (drag)
+  // zoom (wheel) and pan (drag)
   private void initCameraControls() {
     simulatorPane.setOnScroll(e -> {
       // slower zoom: use a smaller base (closer to 1). Increase zoomBase to speed up, decrease to slow.
@@ -307,7 +302,7 @@ public class PrimaryController {
     });
   }
 
-  // Keep the world point under cursor anchored while zooming
+  // keep the world point under cursor anchored while zooming
   private void zoomAt(double px, double py, double factor) {
     double wx = screenToWorldX(px);
     double wy = screenToWorldY(py);
@@ -331,6 +326,7 @@ public class PrimaryController {
       }
     });
 
+    // rebuild body positions
     if (simulator != null && simulator.bodies != null) {
       simulator.bodies.forEach(this::positionBodyNodeOnly);
     }
@@ -347,7 +343,7 @@ public class PrimaryController {
     body.graphic.setCenterX(screenX);
     body.graphic.setCenterY(screenY);
 
-    // Scale radius based on zoom, similar to sun
+    // scale radius based on zoom, similar to sun
     double zoomRatio = metersPerPixel / initialMetersPerPixel;
     double scaledRadius = initialRadii.get(body) / Math.pow(zoomRatio, 0.25);
     double clamped = Math.max(1, Math.min(100, scaledRadius)); // adjust min/max as needed
@@ -370,11 +366,16 @@ public class PrimaryController {
     long years = totalHours / HOURS_PER_YEAR;
     long remaining = totalHours % HOURS_PER_YEAR;
     long months = remaining / HOURS_PER_MONTH;
+    
     remaining %= HOURS_PER_MONTH;
+    
     long weeks = remaining / HOURS_PER_WEEK;
+    
     remaining %= HOURS_PER_WEEK;
+    
     long days = remaining / HOURS_PER_DAY;
     long hours = remaining % HOURS_PER_DAY;
+
     if (elapsedTimeText != null) {
       elapsedTimeText.setText(
         String.format("Elapsed: %dy %dm %dw %dd %dh", years, months, weeks, days, hours)
@@ -387,10 +388,10 @@ public class PrimaryController {
     initSimulator();
     stopSimBtn.setDisable(true);
 
-    // Provide mainHBox to the included controller
+    // provide mainHBox to the included controller
     celestialTableViewController.setMainHBox(mainHBox);
 
-    /* future use in a info sub-pane.won't be using columns though. just putting here because
+    /* future use in a info sub-pane. won't be using columns though. just putting here because
        we deleted distance, position, velocity columns from table view
     nameColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
     massColumn.setCellValueFactory(cellData -> cellData.getValue().massProperty().asObject());
