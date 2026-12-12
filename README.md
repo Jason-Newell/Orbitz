@@ -4,6 +4,13 @@ Orbitz is a desktop gravity simulator built with Java and JavaFX. It starts with
 
 I started this project because I wanted to see orbital mechanics play out instead of only reading the equations. It has grown into a place for me to work through numerical integration, API data, JavaFX rendering, and the practical tradeoffs that come with running a physics simulation in real time.
 
+**Zoomed to show inner planets only**
+<img width="1912" height="1144" alt="orbitz-ss-inner-planets-only" src="https://github.com/user-attachments/assets/cd73db55-023a-41ce-b119-1d250b9a94d6" />
+
+**Zoomed to show all planets**
+<img width="1912" height="1144" alt="orbitz-ss-all-planets" src="https://github.com/user-attachments/assets/14b0bac4-16e7-4eda-a5f5-3771783585f1" />
+
+
 ## What it can do
 
 - Load current Solar System state vectors from the [JPL Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html)
